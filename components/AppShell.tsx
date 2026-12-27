@@ -49,11 +49,36 @@ export function AppShell({
       session.role === "platform_admin");
 
   const primaryNav = [
-    { href: "/dashboard", label: c.navOverview, icon: LayoutDashboard },
-    { href: "/harvest", label: c.navHarvest, icon: Package },
-    { href: "/evidence", label: c.navMarket, icon: LineChart },
-    { href: "/drying", label: c.navDrying, icon: ThermometerSun },
-    { href: "/sell-or-store", label: c.navSellOrStore, icon: Calculator }
+    {
+      href: "/dashboard",
+      label: c.navOverview,
+      mobileLabel: lang === "te" ? "హోమ్" : "Home",
+      icon: LayoutDashboard
+    },
+    {
+      href: "/harvest",
+      label: c.navHarvest,
+      mobileLabel: lang === "te" ? "పంట" : "Harvest",
+      icon: Package
+    },
+    {
+      href: "/evidence",
+      label: c.navMarket,
+      mobileLabel: lang === "te" ? "ధరలు" : "Market",
+      icon: LineChart
+    },
+    {
+      href: "/drying",
+      label: c.navDrying,
+      mobileLabel: lang === "te" ? "కళ్ళం" : "Drying",
+      icon: ThermometerSun
+    },
+    {
+      href: "/sell-or-store",
+      label: c.navSellOrStore,
+      mobileLabel: lang === "te" ? "ప్లాన్" : "Plan",
+      icon: Calculator
+    }
   ];
 
   const secondaryNav = [
@@ -516,7 +541,7 @@ export function AppShell({
               }`}
             >
               <Icon className="h-5 w-5" strokeWidth={active ? 2.2 : 1.75} />
-              <span className="max-w-full truncate">{item.label}</span>
+              <span className="max-w-full truncate">{item.mobileLabel}</span>
             </Link>
           );
         })}

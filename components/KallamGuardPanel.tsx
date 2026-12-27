@@ -69,13 +69,14 @@ export function KallamGuardPanel() {
 
   useEffect(() => {
     let active = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setWeatherLoading(true);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
     fetch(
-      `/api/weather?yardCoverMinutes=${yardCoverMinutes}&simulateExpired=${simulateExpired}`
+      `/api/weather?yardCoverMinutes=${yardCoverMinutes}&simulateExpired=${simulateExpired}`,
+      { signal: controller.signal }
     )
-      .then((r) => r.json())
-      .then((data: WeatherAdvisoryResult) => {
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: WeatherAdvisoryResult | null) => {
         if (active) {
           setWeather(data);
           setWeatherLoading(false);
@@ -83,9 +84,12 @@ export function KallamGuardPanel() {
       })
       .catch(() => {
         if (active) setWeatherLoading(false);
-      });
+      })
+      .finally(() => clearTimeout(timer));
     return () => {
       active = false;
+      clearTimeout(timer);
+      controller.abort();
     };
   }, [yardCoverMinutes, simulateExpired]);
 

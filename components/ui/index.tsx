@@ -138,7 +138,7 @@ export function StatusBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium ${styles[tone]}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium ${styles[tone]}`}
     >
       {icons[tone]}
       <span>{label}</span>
@@ -326,12 +326,20 @@ export function EmptyState({
   );
 }
 
-export function SkeletonBlock({ className = "h-20 w-full" }: { className?: string }) {
+export function SkeletonBlock({
+  className = "h-20 w-full",
+  label = "Loading..."
+}: {
+  className?: string;
+  label?: string;
+}) {
   return (
     <div
-      aria-hidden="true"
-      className={`animate-pulse rounded-lg bg-[var(--bg-subtle)] ${className}`}
-    />
+      role="status"
+      className={`flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-4 text-xs text-[var(--muted)] ${className}`}
+    >
+      <span className="animate-pulse">{label}</span>
+    </div>
   );
 }
 

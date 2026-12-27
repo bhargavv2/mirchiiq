@@ -335,7 +335,7 @@ export function HoldTheHeatWorkbench({
     const amountStr = formatINR(selectedEvaluation.buyerPaysNowPaise);
     const dueStr = formatINR(selectedEvaluation.totalDueByDeadlinePaise);
     const mainLine = c.summaryTemplate(selectedEvaluation.soldNowBags, amountStr);
-    const dueLine = c.dueLineTemplate(dueStr, form.dueDate);
+    const dueLine = `${c.dueLineTemplate(dueStr, form.dueDate)}.`;
     const beStr = selectedBreakEven
       ? lang === "te"
         ? `మిగిలిన ${selectedBreakEven.retainedBags} బస్తాలకు నిల్వ ఖర్చుల తర్వాత కనీస ధర క్వింటాలుకు ${formatINR(

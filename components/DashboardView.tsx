@@ -60,7 +60,8 @@ export function DashboardView() {
   const demoCalc = calculateHoldTheHeat(SIXTY_BAG_TEJA_FIXTURE);
   const dryingEst = evaluateDryingSeries(DEMO_DRYING_SERIES_FIXTURE);
   const todayLabel = new Intl.DateTimeFormat(lang === "te" ? "te-IN" : "en-IN", {
-    dateStyle: "medium"
+    dateStyle: "medium",
+    timeZone: "Asia/Kolkata"
   }).format(new Date());
 
   return (
