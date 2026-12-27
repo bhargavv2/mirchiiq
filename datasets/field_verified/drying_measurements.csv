@@ -1,0 +1,1 @@
+lot_id,sample_id,timestamp,initial_net_weight_g,current_net_weight_g,initial_moisture_pct,estimated_moisture_pct,meter_measured_moisture_pct,temperature_c,humidity_pct,rain_exposure,drying_surface,cover_status,measurement_source

@@ -1,0 +1,2 @@
+facility_id,variety_supported,bag_weight_kg,storage_fee,billing_unit,billing_period,loading_fee,unloading_fee,insurance_fee,transport_fee,minimum_duration,early_withdrawal_fee,payment_due_date,effective_date,verified_at
+NCCD-REF-FY2025,Red Chilli (Dry),45-50,130,bag,seasonal_bundled_services,,,,,180_days_ref,,upfront_or_facility_terms,2025-01-01,reference_benchmark_verify_with_operator

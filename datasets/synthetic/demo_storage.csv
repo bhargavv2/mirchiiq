@@ -1,0 +1,4 @@
+facility_id,variety_supported,bag_weight_kg,fee_inr,billing_period,billing_mode,dataset_label
+DEMO-001,Teja,40,130,Season,upfront_per_retained_bag,SYNTHETIC_DEMO_ONLY
+DEMO-002,334,45,150,Season,upfront_per_retained_bag,SYNTHETIC_DEMO_ONLY
+DEMO-003,Byadgi,50,160,Season,at_withdrawal_per_retained_bag,SYNTHETIC_DEMO_ONLY

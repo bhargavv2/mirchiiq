@@ -1,0 +1,12 @@
+day,sample_weight_g,initial_moisture_pct,estimated_moisture_pct,dry_solids_g,dataset_label,notes
+0,1000,75.0,75.0,250.0,SYNTHETIC_DEMO_ONLY,Synthetic wet-basis example assuming constant dry solids
+1,850,75.0,70.6,250.0,SYNTHETIC_DEMO_ONLY,Synthetic wet-basis example
+2,700,75.0,64.3,250.0,SYNTHETIC_DEMO_ONLY,Synthetic wet-basis example
+3,570,75.0,56.1,250.0,SYNTHETIC_DEMO_ONLY,Synthetic wet-basis example
+4,460,75.0,45.7,250.0,SYNTHETIC_DEMO_ONLY,Synthetic wet-basis example
+5,390,75.0,35.9,250.0,SYNTHETIC_DEMO_ONLY,Synthetic wet-basis example
+6,340,75.0,26.5,250.0,SYNTHETIC_DEMO_ONLY,Synthetic wet-basis example
+7,310,75.0,19.4,250.0,SYNTHETIC_DEMO_ONLY,Synthetic wet-basis example
+8,295,75.0,15.3,250.0,SYNTHETIC_DEMO_ONLY,Synthetic wet-basis example
+9,285,75.0,12.3,250.0,SYNTHETIC_DEMO_ONLY,Synthetic wet-basis example
+10,278,75.0,10.1,250.0,SYNTHETIC_DEMO_ONLY,Synthetic wet-basis example

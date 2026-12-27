@@ -1,0 +1,6 @@
+lot_id,farmer_id,variety,crop_year,crop_status,stalk_status,bags,net_kg_per_bag,total_net_kg,grade,dataset_label
+DEMO-LOT-001,DEMO-F001,Teja,2026,new_crop,with_stalk,60,40,2400,UNSPECIFIED,SYNTHETIC_DEMO_ONLY
+DEMO-LOT-002,DEMO-F002,334,2026,new_crop,with_stalk,80,45,3600,UNSPECIFIED,SYNTHETIC_DEMO_ONLY
+DEMO-LOT-003,DEMO-F003,341,2026,stored_stock,with_stalk,35,40,1400,UNSPECIFIED,SYNTHETIC_DEMO_ONLY
+DEMO-LOT-004,DEMO-F004,Teja,2026,new_crop,without_stalk,100,45,4500,UNSPECIFIED,SYNTHETIC_DEMO_ONLY
+DEMO-LOT-005,DEMO-F005,Byadgi,2026,new_crop,with_stalk,45,40,1800,UNSPECIFIED,SYNTHETIC_DEMO_ONLY

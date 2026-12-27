@@ -1,0 +1,5 @@
+standard_id,issuing_authority,jurisdiction,commodity,grade,parameter,minimum_value,maximum_value,unit,test_method,effective_date,source_url
+ENAM-RC-M1,e-NAM / DMI,India Domestic Trade,Red Chilli (Dry),Band 1,Moisture content,0,10.0,%,Assaying laboratory moisture test,2024-01-01,https://www.enam.gov.in/
+ENAM-RC-M2,e-NAM / DMI,India Domestic Trade,Red Chilli (Dry),Band 2,Moisture content,10.1,10.5,%,Assaying laboratory moisture test,2024-01-01,https://www.enam.gov.in/
+ENAM-RC-M3,e-NAM / DMI,India Domestic Trade,Red Chilli (Dry),Band 3,Moisture content,10.6,11.0,%,Assaying laboratory moisture test,2024-01-01,https://www.enam.gov.in/
+SB-DRY-01,Spices Board India,Post-harvest Guidance,Red Chilli (Dry),Guidance,Target safe storage moisture,,10.0,%,Post-harvest drying & clean storage guidance (not export clearance),2021-03-01,https://www.indianspices.com/

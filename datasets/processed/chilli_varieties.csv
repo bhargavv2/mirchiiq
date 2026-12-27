@@ -1,0 +1,10 @@
+variety_id,canonical_name,telugu_name,market_alias,pungency_shu_min,pungency_shu_max,colour_asta,typical_use,source,verification_status
+V001,Teja,తేజ,S17,,,,High pungency export & domestic spice,Spices Board / Guntur traders,provisional_alias_verify_with_traders
+V002,Guntur Sannam,గుంటూరు సన్నం,S4,,,,Whole dry chilli & powder,Spices Board / Guntur traders,provisional_alias_verify_with_traders
+V003,334,334 రకం,Sannam,,,,Domestic colour & medium pungency,Guntur market traders,provisional_alias_verify_with_traders
+V004,341,341 రకం,US 341,,,,Regional Guntur hybrid variety,Guntur market traders,provisional_alias_verify_with_traders
+V005,Byadgi,బ్యాడిగి,Byadagi,,,,High colour oleoresin & mild pungency,Spices Board / traders,provisional_alias_verify_with_traders
+V006,273,273 రకం,273,,,,Regional dry chilli variety,Guntur market traders,provisional_alias_verify_with_traders
+V007,355,355 రకం,355,,,,Regional dry chilli variety,Guntur market traders,provisional_alias_verify_with_traders
+V008,No. 5,నెం. 5,Number 5,,,,Regional dry chilli variety,Guntur market traders,provisional_alias_verify_with_traders
+V009,Other,ఇతర రకం,User-defined,,,,Grower-entered variety,MirchiIQ schema,user_defined

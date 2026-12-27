@@ -1,0 +1,26 @@
+crop_year,state,commodity,area_hectares,production_tonnes,estimate_type,source
+2021-22,Andhra Pradesh,Chilli,225067,417813,final,Spices Board India (State Agri/Hort Dept / DASD)
+2022-23,Andhra Pradesh,Chilli,258204,1458787,final,Spices Board India (State Agri/Hort Dept / DASD)
+2023-24,Andhra Pradesh,Chilli,269748,1212896,final,Spices Board India (State Agri/Hort Dept / DASD)
+2024-25,Andhra Pradesh,Chilli,196153,1147114,final,Spices Board India (major_spice_state_wise_area_production_2024_25.pdf)
+2025-26,Andhra Pradesh,Chilli,196153,1167110,advance_estimate,Spices Board India (major_spice_state_wise_area_production_2024_25.pdf)
+2021-22,Telangana,Chilli,157107,651344,final,Spices Board India
+2022-23,Telangana,Chilli,112393,573206,final,Spices Board India
+2023-24,Telangana,Chilli,158827,794422,final,Spices Board India
+2024-25,Telangana,Chilli,107710,600239,final,Spices Board India
+2025-26,Telangana,Chilli,85149,356820,advance_estimate,Spices Board India
+2021-22,Madhya Pradesh,Chilli,122425,319824,final,Spices Board India
+2022-23,Madhya Pradesh,Chilli,117375,279820,final,Spices Board India
+2023-24,Madhya Pradesh,Chilli,114659,301556,final,Spices Board India
+2024-25,Madhya Pradesh,Chilli,116623,321607,final,Spices Board India
+2025-26,Madhya Pradesh,Chilli,110408,298666,advance_estimate,Spices Board India
+2021-22,Karnataka,Chilli,130391,177311,final,Spices Board India
+2022-23,Karnataka,Chilli,109730,162833,final,Spices Board India
+2023-24,Karnataka,Chilli,170915,280628,final,Spices Board India
+2024-25,Karnataka,Chilli,103645,204473,final,Spices Board India
+2025-26,Karnataka,Chilli,125783,221443,advance_estimate,Spices Board India
+2021-22,India Total,Chilli,882000,1836222,final,Spices Board India (major_spice_wise_area_production_2024_25.pdf)
+2022-23,India Total,Chilli,851607,2782009,final,Spices Board India
+2023-24,India Total,Chilli,965612,2909844,final,Spices Board India
+2024-25,India Total,Chilli,789202,2694838,final,Spices Board India
+2025-26,India Total,Chilli,785680,2464180,advance_estimate,Spices Board India

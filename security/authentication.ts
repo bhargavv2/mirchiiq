@@ -1,0 +1,519 @@
+import crypto from "crypto";
+import { generateSecureRandomToken, hashSensitiveIdentifier } from "./encryption";
+import { writeAuditEvent, recordSecurityViolation } from "./audit-logger";
+import { enforceRateLimit } from "./rate-limiter";
+import { SecurityError } from "./security-errors";
+
+export type UserRole =
+  | "platform_admin"
+  | "fpo_admin"
+  | "cold_storage_operator"
+  | "farmer"
+  | "public_buyer";
+
+export interface AuthUserRecord {
+  userId: string;
+  identifier: string; // email or normalized mobile
+  role: UserRole;
+  organizationId: string | null;
+  verified: boolean;
+  mfaEnabled: boolean;
+  mfaSecretDigest: string | null;
+  passwordHash: string;
+  failedAttempts: number;
+  throttledUntilMs: number;
+  lastLoginIp: string | null;
+}
+
+export interface ActiveSession {
+  sessionId: string;
+  userId: string;
+  role: UserRole;
+  organizationId: string | null;
+  mfaVerified: boolean;
+  deviceLabel: string;
+  clientIp: string;
+  issuedAtMs: number;
+  lastReauthenticatedAtMs: number;
+  expiresAtMs: number;
+  revoked: boolean;
+}
+
+const COMPROMISED_PASSWORDS = new Set([
+  "123456789012345",
+  "password1234567",
+  "qwertyuiop12345",
+  "mirchiiq1234567",
+  "gunturchilli123",
+  "admin1234567890",
+  "letmein12345678"
+]);
+
+const usersById = new Map<string, AuthUserRecord>();
+const userIdByIdentifier = new Map<string, string>();
+const sessionsById = new Map<string, ActiveSession>();
+const verificationTokens = new Map<
+  string,
+  { userId: string; expiresAtMs: number; used: boolean }
+>();
+const resetTokens = new Map<
+  string,
+  { userId: string; expiresAtMs: number; used: boolean }
+>();
+
+function hashPasswordScrypt(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+function verifyPasswordScrypt(password: string, stored: string): boolean {
+  const [salt, expectedHex] = stored.split(":");
+  if (!salt || !expectedHex) return false;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const expected = Buffer.from(expectedHex, "hex");
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+export function validatePasswordPolicy(password: string): void {
+  if (typeof password !== "string" || password.length < 15) {
+    throw new SecurityError(
+      "PASSWORD_POLICY_VIOLATION",
+      400,
+      "Password must be at least 15 characters long (password managers and pasted passwords are supported)."
+    );
+  }
+  const normalized = password.trim().toLowerCase();
+  if (COMPROMISED_PASSWORDS.has(normalized) || /^(.)\1{14,}$/.test(password)) {
+    throw new SecurityError(
+      "COMPROMISED_PASSWORD",
+      400,
+      "Choose a stronger password that is not commonly compromised."
+    );
+  }
+}
+
+export function requiresPrivilegedMfa(role: UserRole): boolean {
+  return (
+    role === "platform_admin" ||
+    role === "fpo_admin" ||
+    role === "cold_storage_operator"
+  );
+}
+
+export function registerUser(params: {
+  identifier: string;
+  password: string;
+  requestedRole?: UserRole;
+  organizationId?: string | null;
+  mfaSecret?: string | null;
+}): { userId: string; verificationToken: string } {
+  const cleanId = params.identifier.trim().toLowerCase();
+  if (!cleanId) {
+    throw new SecurityError("VALIDATION_ERROR", 400, "Valid identifier required.");
+  }
+  validatePasswordPolicy(params.password);
+
+  // Prevent self-registration as privileged roles without internal provisioning
+  if (
+    params.requestedRole &&
+    params.requestedRole !== "farmer" &&
+    params.requestedRole !== "public_buyer"
+  ) {
+    recordSecurityViolation({
+      actorId: cleanId,
+      action: "SELF_ASSIGN_PRIVILEGED_ROLE",
+      resourceType: "user",
+      resourceId: cleanId,
+      reasonCode: "PRIVILEGE_ESCALATION_ATTEMPT"
+    });
+    throw new SecurityError(
+      "PRIVILEGE_ESCALATION_DENIED",
+      403,
+      "Privileged roles cannot be self-assigned."
+    );
+  }
+
+  if (userIdByIdentifier.has(cleanId)) {
+    // Generic error to prevent account enumeration
+    throw new SecurityError(
+      "INVALID_CREDENTIALS",
+      400,
+      "Registration could not be completed with the supplied details."
+    );
+  }
+
+  const userId = `usr-${crypto.randomUUID().slice(0, 12)}`;
+  const role: UserRole = params.requestedRole ?? "farmer";
+  const record: AuthUserRecord = {
+    userId,
+    identifier: cleanId,
+    role,
+    organizationId: params.organizationId ?? null,
+    verified: false,
+    mfaEnabled: Boolean(params.mfaSecret),
+    mfaSecretDigest: params.mfaSecret ? hashSensitiveIdentifier(params.mfaSecret) : null,
+    passwordHash: hashPasswordScrypt(params.password),
+    failedAttempts: 0,
+    throttledUntilMs: 0,
+    lastLoginIp: null
+  };
+
+  usersById.set(userId, record);
+  userIdByIdentifier.set(cleanId, userId);
+
+  const rawVerifyToken = generateSecureRandomToken(24);
+  verificationTokens.set(hashSensitiveIdentifier(rawVerifyToken), {
+    userId,
+    expiresAtMs: Date.now() + 15 * 60_000,
+    used: false
+  });
+
+  writeAuditEvent({
+    actorId: userId,
+    organizationId: record.organizationId,
+    action: "USER_REGISTER",
+    resourceType: "user",
+    resourceId: userId,
+    outcome: "allow",
+    reasonCode: "REGISTERED"
+  });
+
+  return { userId, verificationToken: rawVerifyToken };
+}
+
+/**
+ * Internal-only helper for tests and provisioned admin/operator accounts.
+ */
+export function provisionPrivilegedUserForSetup(params: {
+  userId: string;
+  identifier: string;
+  password: string;
+  role: UserRole;
+  organizationId: string | null;
+  mfaCode: string;
+}): AuthUserRecord {
+  validatePasswordPolicy(params.password);
+  const cleanId = params.identifier.trim().toLowerCase();
+  const record: AuthUserRecord = {
+    userId: params.userId,
+    identifier: cleanId,
+    role: params.role,
+    organizationId: params.organizationId,
+    verified: true,
+    mfaEnabled: true,
+    mfaSecretDigest: hashSensitiveIdentifier(params.mfaCode),
+    passwordHash: hashPasswordScrypt(params.password),
+    failedAttempts: 0,
+    throttledUntilMs: 0,
+    lastLoginIp: null
+  };
+  usersById.set(params.userId, record);
+  userIdByIdentifier.set(cleanId, params.userId);
+  return record;
+}
+
+export function verifyIdentity(rawToken: string): { userId: string } {
+  const digest = hashSensitiveIdentifier(rawToken);
+  const entry = verificationTokens.get(digest);
+  if (!entry || entry.used || entry.expiresAtMs <= Date.now()) {
+    throw new SecurityError(
+      "INVALID_CREDENTIALS",
+      400,
+      "Verification token is invalid or expired."
+    );
+  }
+  entry.used = true;
+  const user = usersById.get(entry.userId);
+  if (!user) {
+    throw new SecurityError("INVALID_CREDENTIALS", 400, "Verification failed.");
+  }
+  user.verified = true;
+  return { userId: user.userId };
+}
+
+export function detectBruteForce(user: AuthUserRecord): void {
+  if (user.throttledUntilMs > Date.now()) {
+    const waitSec = Math.ceil((user.throttledUntilMs - Date.now()) / 1000);
+    throw new SecurityError(
+      "RATE_LIMIT_EXCEEDED",
+      429,
+      `Login temporarily throttled. Retry in ${waitSec}s.`
+    );
+  }
+}
+
+export function rateLimitLogin(clientIp: string, identifier: string): void {
+  enforceRateLimit({
+    endpoint: "login",
+    clientIp,
+    actorId: identifier.trim().toLowerCase()
+  });
+}
+
+export function enforceMFA(user: AuthUserRecord, mfaCode?: string | null): boolean {
+  if (!requiresPrivilegedMfa(user.role) && !user.mfaEnabled) {
+    return true;
+  }
+  if (!user.mfaEnabled || !user.mfaSecretDigest || !mfaCode) {
+    throw new SecurityError(
+      "MFA_REQUIRED",
+      401,
+      "Multi-factor verification is required for this account."
+    );
+  }
+  if (hashSensitiveIdentifier(mfaCode) !== user.mfaSecretDigest) {
+    throw new SecurityError(
+      "INVALID_CREDENTIALS",
+      401,
+      "Authentication failed."
+    );
+  }
+  return true;
+}
+
+export function detectSuspiciousLogin(
+  user: AuthUserRecord,
+  clientIp: string
+): boolean {
+  const changed = Boolean(user.lastLoginIp && user.lastLoginIp !== clientIp);
+  if (changed) {
+    writeAuditEvent({
+      actorId: user.userId,
+      organizationId: user.organizationId,
+      action: "SUSPICIOUS_LOGIN_IP_CHANGE",
+      resourceType: "session",
+      resourceId: user.userId,
+      outcome: "allow",
+      reasonCode: "NEW_CLIENT_IP",
+      severity: "medium"
+    });
+  }
+  return changed;
+}
+
+export function authenticateUser(params: {
+  identifier: string;
+  password: string;
+  mfaCode?: string | null;
+  clientIp?: string;
+  deviceLabel?: string;
+}): { session: ActiveSession; suspiciousLogin: boolean } {
+  const cleanId = params.identifier.trim().toLowerCase();
+  const clientIp = params.clientIp ?? "127.0.0.1";
+  rateLimitLogin(clientIp, cleanId);
+
+  const userId = userIdByIdentifier.get(cleanId);
+  const user = userId ? usersById.get(userId) : null;
+
+  if (!user) {
+    writeAuditEvent({
+      actorId: "anonymous",
+      action: "LOGIN_FAILED",
+      resourceType: "auth",
+      resourceId: cleanId,
+      outcome: "deny",
+      reasonCode: "INVALID_CREDENTIALS",
+      severity: "medium"
+    });
+    throw new SecurityError("INVALID_CREDENTIALS", 401, "Invalid credentials.");
+  }
+
+  detectBruteForce(user);
+
+  const validPass = verifyPasswordScrypt(params.password, user.passwordHash);
+  if (!validPass) {
+    user.failedAttempts += 1;
+    // Progressive throttling: 2s, 4s, 8s... capped at 15 min (never permanent lockout)
+    if (user.failedAttempts >= 3) {
+      const backoffMs = Math.min(15 * 60_000, 1000 * Math.pow(2, user.failedAttempts - 2));
+      user.throttledUntilMs = Date.now() + backoffMs;
+    }
+    writeAuditEvent({
+      actorId: user.userId,
+      organizationId: user.organizationId,
+      action: "LOGIN_FAILED",
+      resourceType: "auth",
+      resourceId: user.userId,
+      outcome: "deny",
+      reasonCode: "BAD_PASSWORD",
+      severity: user.failedAttempts >= 4 ? "high" : "medium"
+    });
+    throw new SecurityError("INVALID_CREDENTIALS", 401, "Invalid credentials.");
+  }
+
+  if (!user.verified) {
+    throw new SecurityError(
+      "INVALID_CREDENTIALS",
+      401,
+      "Identity verification is required before sign-in."
+    );
+  }
+
+  enforceMFA(user, params.mfaCode);
+
+  user.failedAttempts = 0;
+  user.throttledUntilMs = 0;
+  const suspiciousLogin = detectSuspiciousLogin(user, clientIp);
+  user.lastLoginIp = clientIp;
+
+  const now = Date.now();
+  const session: ActiveSession = {
+    sessionId: generateSecureRandomToken(32),
+    userId: user.userId,
+    role: user.role,
+    organizationId: user.organizationId,
+    mfaVerified: requiresPrivilegedMfa(user.role) || user.mfaEnabled,
+    deviceLabel: params.deviceLabel ?? "Web Browser",
+    clientIp,
+    issuedAtMs: now,
+    lastReauthenticatedAtMs: now,
+    expiresAtMs: now + 8 * 3600_000,
+    revoked: false
+  };
+  sessionsById.set(session.sessionId, session);
+
+  writeAuditEvent({
+    actorId: user.userId,
+    organizationId: user.organizationId,
+    action: "LOGIN_SUCCESS",
+    resourceType: "session",
+    resourceId: session.sessionId,
+    outcome: "allow",
+    reasonCode: "AUTHENTICATED"
+  });
+
+  return { session, suspiciousLogin };
+}
+
+export function validateSession(sessionId: string | null | undefined): ActiveSession {
+  if (!sessionId) {
+    throw new SecurityError("UNAUTHENTICATED", 401, "Authentication required.");
+  }
+  const session = sessionsById.get(sessionId);
+  if (!session || session.revoked || session.expiresAtMs <= Date.now()) {
+    throw new SecurityError("SESSION_EXPIRED", 401, "Session is expired or invalid.");
+  }
+  return session;
+}
+
+export function revokeSession(sessionId: string): void {
+  const session = sessionsById.get(sessionId);
+  if (session) {
+    session.revoked = true;
+    writeAuditEvent({
+      actorId: session.userId,
+      organizationId: session.organizationId,
+      action: "SESSION_REVOKED",
+      resourceType: "session",
+      resourceId: sessionId,
+      outcome: "allow",
+      reasonCode: "LOGOUT"
+    });
+  }
+}
+
+export function revokeAllSessions(userId: string): number {
+  let count = 0;
+  for (const s of sessionsById.values()) {
+    if (s.userId === userId && !s.revoked) {
+      s.revoked = true;
+      count += 1;
+    }
+  }
+  writeAuditEvent({
+    actorId: userId,
+    action: "ALL_SESSIONS_REVOKED",
+    resourceType: "user",
+    resourceId: userId,
+    outcome: "allow",
+    reasonCode: "REVOKE_ALL"
+  });
+  return count;
+}
+
+export function listActiveSessions(userId: string): ActiveSession[] {
+  const now = Date.now();
+  return Array.from(sessionsById.values()).filter(
+    (s) => s.userId === userId && !s.revoked && s.expiresAtMs > now
+  );
+}
+
+export function requireReauthentication(
+  session: ActiveSession,
+  password: string,
+  maxAgeMs = 15 * 60_000
+): void {
+  const user = usersById.get(session.userId);
+  if (!user || !verifyPasswordScrypt(password, user.passwordHash)) {
+    throw new SecurityError("REAUTH_REQUIRED", 401, "Re-authentication failed.");
+  }
+  if (Date.now() - session.lastReauthenticatedAtMs > maxAgeMs) {
+    session.lastReauthenticatedAtMs = Date.now();
+  }
+  session.lastReauthenticatedAtMs = Date.now();
+}
+
+export function securePasswordReset(params: {
+  action: "request" | "complete";
+  identifier?: string;
+  clientIp?: string;
+  resetToken?: string;
+  newPassword?: string;
+}): { resetToken?: string } {
+  if (params.action === "request") {
+    const cleanId = (params.identifier ?? "").trim().toLowerCase();
+    enforceRateLimit({
+      endpoint: "password_reset",
+      clientIp: params.clientIp ?? "127.0.0.1",
+      actorId: cleanId
+    });
+    const userId = userIdByIdentifier.get(cleanId);
+    if (!userId) {
+      // Do not reveal whether account exists
+      return {};
+    }
+    const rawToken = generateSecureRandomToken(24);
+    resetTokens.set(hashSensitiveIdentifier(rawToken), {
+      userId,
+      expiresAtMs: Date.now() + 15 * 60_000, // short-lived 15 min
+      used: false
+    });
+    return { resetToken: rawToken };
+  }
+
+  const digest = hashSensitiveIdentifier(params.resetToken ?? "");
+  const entry = resetTokens.get(digest);
+  if (!entry || entry.used || entry.expiresAtMs <= Date.now()) {
+    throw new SecurityError(
+      "INVALID_CREDENTIALS",
+      400,
+      "Password reset token is invalid or expired."
+    );
+  }
+  validatePasswordPolicy(params.newPassword ?? "");
+  const user = usersById.get(entry.userId);
+  if (!user) {
+    throw new SecurityError("INVALID_CREDENTIALS", 400, "Reset failed.");
+  }
+  entry.used = true; // single-use
+  user.passwordHash = hashPasswordScrypt(params.newPassword!);
+  revokeAllSessions(user.userId);
+  return {};
+}
+
+export function expireSessionForTest(sessionId: string): void {
+  const s = sessionsById.get(sessionId);
+  if (s) {
+    s.expiresAtMs = Date.now() - 1000;
+  }
+}
+
+export function clearAuthStoreForTests(): void {
+  usersById.clear();
+  userIdByIdentifier.clear();
+  sessionsById.clear();
+  verificationTokens.clear();
+  resetTokens.clear();
+}

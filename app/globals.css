@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+:root {
+  --bg-cream: #faf8f4;
+  --forest: #113127;
+  --forest-soft: #1b4739;
+  --chilli: #b8332a;
+  --chilli-soft: #fceceb;
+  --ink: #1a1f1c;
+  --muted: #55615c;
+  --border: #dcd7cc;
+}
+
+html,
+body {
+  background-color: var(--bg-cream);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Noto Sans Telugu", "Segoe UI", Roboto, sans-serif;
+  margin: 0;
+  padding: 0;
+}
+
+body.large-text {
+  font-size: 18px;
+}
+
+.focus-ring:focus-visible {
+  outline: 3px solid var(--chilli);
+  outline-offset: 2px;
+}

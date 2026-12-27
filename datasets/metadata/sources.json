@@ -1,0 +1,49 @@
+{
+  "generated_at_utc": "2026-12-27T20:01:24.455735+00:00",
+  "categories": {
+    "official": [
+      {
+        "name": "Open-Meteo Historical Weather (Guntur 2015-2025)",
+        "url": "https://archive-api.open-meteo.com/v1/archive?latitude=16.3067&longitude=80.4365&start_date=2015-01-01&end_date=2025-12-31&hourly=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,shortwave_radiation&timezone=Asia%2FKolkata",
+        "license": "CC BY 4.0 (Non-commercial hosted tier; review commercial license before paid pilot)",
+        "status": "downloaded_verified"
+      },
+      {
+        "name": "NASA POWER Daily Agroclimatology (Guntur 2015-2025)",
+        "url": "https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M,RH2M,PRECTOTCORR,WS2M,ALLSKY_SFC_SW_DWN&community=AG&longitude=80.4365&latitude=16.3067&start=20150101&end=20251231&format=JSON",
+        "license": "NASA Open Data",
+        "status": "downloaded_verified"
+      },
+      {
+        "name": "Spices Board India Area & Production (2021-22 to 2025-26*)",
+        "url": "https://www.indianspices.com/statistics/area-and-production.html",
+        "license": "Public Government Statistics (India)",
+        "status": "downloaded_verified"
+      },
+      {
+        "name": "WDRA Credit Guarantee Scheme PDF",
+        "url": "https://wdra.gov.in/documents/20143/495522193/Launch+of+Credit+Guarantee+Scheme.pdf/ddbc2395-1c5d-1243-5808-eb70f3d29a28",
+        "license": "Government of India Public Circular",
+        "status": "downloaded_verified"
+      },
+      {
+        "name": "Data.gov.in / AGMARKNET Daily Mandi Price API",
+        "url": "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070",
+        "license": "Government Open Data License - India",
+        "status": "requires_user_api_key"
+      }
+    ],
+    "field_verified": [
+      "storage_facilities.csv (template awaiting Guntur pilot operator interviews)",
+      "storage_tariffs.csv (includes NCCD FY2025 \u20b9130 reference flagged for verification)",
+      "warehouse_financing.csv (includes IOB public scheme baseline flagged for branch confirmation)",
+      "farmer_transactions.csv (template only; zero PII committed)"
+    ],
+    "synthetic": [
+      "demo_farmers.csv (DEMO-F001..DEMO-F005)",
+      "demo_lots.csv, demo_storage.csv, demo_transactions.csv, demo_drying_curve.csv",
+      "demo_scenarios_500.csv (500 deterministic synthetic scenarios)",
+      "edge_cases.json"
+    ]
+  }
+}

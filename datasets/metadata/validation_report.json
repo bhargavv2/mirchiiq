@@ -1,0 +1,10 @@
+{
+  "generated_at_utc": "2026-12-27T20:01:24.455735+00:00",
+  "checks": {
+    "open_meteo_hourly_rows": 96432,
+    "nasa_power_daily_rows": 4018,
+    "synthetic_scenarios_rows": 500,
+    "pii_check": "PASS (farmer_transactions.csv header-only; zero phone/Aadhaar/bank fields)",
+    "synthetic_isolation": "PASS (all synthetic rows explicitly tagged and stored under datasets/synthetic/)"
+  }
+}

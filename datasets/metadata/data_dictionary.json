@@ -1,0 +1,5 @@
+{
+  "monetary_precision": "Integer paise in backend engine; INR decimal/integer in CSVs with explicit _inr or rs_per_qtl column names.",
+  "mass_precision": "Integer grams in backend engine; kg or tonnes in CSVs with explicit units.",
+  "separation_rule": "Never mix datasets/synthetic/ records into official market/price decision baselines."
+}

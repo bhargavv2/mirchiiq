@@ -1,0 +1,9 @@
+location_id,district,mandal_or_market,latitude,longitude,region_type,source
+LOC-GNT-01,Guntur,Guntur Mirchi Yard (AMC),16.2990,80.4365,market_yard,Public geographic coordinates
+LOC-GNT-02,Guntur,Tenali,16.2428,80.6400,market_town,Public geographic coordinates
+LOC-PLN-01,Palnadu,Piduguralla,16.4754,79.8878,chilli_belt,Public geographic coordinates
+LOC-PLN-02,Palnadu,Chilakaluripet,16.0892,80.1672,chilli_belt,Public geographic coordinates
+LOC-PLN-03,Palnadu,Narasaraopet,16.2348,80.0490,chilli_belt,Public geographic coordinates
+LOC-PLN-04,Palnadu,Sattenapalle,16.3962,80.1514,chilli_belt,Public geographic coordinates
+LOC-PLN-05,Palnadu,Vinukonda,16.0518,79.7402,chilli_belt,Public geographic coordinates
+LOC-PLN-06,Palnadu,Macherla,16.4765,79.4394,chilli_belt,Public geographic coordinates

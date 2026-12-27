@@ -1,0 +1,6 @@
+tx_id,lot_id,farmer_id,event_type,bags_moved,offer_rs_per_qtl,commission_pct,handling_rs_per_bag,storage_fee_rs_per_bag,billing_mode,cash_due_inr,due_date,settlement_date,dataset_label
+DEMO-TX-001,DEMO-LOT-001,DEMO-F001,SPLIT_PLAN,23,14000,2.0,50,130,upfront_per_retained_bag,120000,2027-01-02,2026-12-30,SYNTHETIC_DEMO_ONLY
+DEMO-TX-002,DEMO-LOT-002,DEMO-F002,SPLIT_PLAN,35,12500,2.0,50,150,upfront_per_retained_bag,180000,2027-01-05,2027-01-02,SYNTHETIC_DEMO_ONLY
+DEMO-TX-003,DEMO-LOT-003,DEMO-F003,SPLIT_PLAN,14,15200,2.0,50,130,at_withdrawal_per_retained_bag,80000,2027-01-03,2026-12-31,SYNTHETIC_DEMO_ONLY
+DEMO-TX-004,DEMO-LOT-004,DEMO-F004,SPLIT_PLAN,37,16000,2.0,50,150,upfront_per_retained_bag,250000,2027-01-04,2027-01-01,SYNTHETIC_DEMO_ONLY
+DEMO-TX-005,DEMO-LOT-005,DEMO-F005,SPLIT_PLAN,14,19000,2.0,50,130,upfront_per_retained_bag,100000,2027-01-06,2027-01-02,SYNTHETIC_DEMO_ONLY
