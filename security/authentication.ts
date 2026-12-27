@@ -39,14 +39,14 @@ export interface ActiveSession {
   revoked: boolean;
 }
 
-const COMPROMISED_PASSWORDS = new Set([
-  "123456789012345",
-  "password1234567",
-  "qwertyuiop12345",
-  "mirchiiq1234567",
-  "gunturchilli123",
-  "admin1234567890",
-  "letmein12345678"
+const COMPROMISED_PASSWORD_HASHES = new Set([
+  "6464c111bd655c731a4e175740378251356f45757a112d283419c7e479a41a36",
+  "2f113fd6c704653376a9d695273b0f3641202cd19c547615db810c5d31d08b84",
+  "7c7deadc983d3c8b8928d27ccd2f293f3f5819a7559d50e917981b35e17c69c2",
+  "32e144d107ea5fe98423995b0b5c2d1c50b52ceed924a6ea42f1942caefc3708",
+  "de89e3b55de2ee42c1a0892972f839e39ba864f921bfdc14d1c19de0a514c080",
+  "d4b288bed4cf78d67a1f69a46aacdf421904ca97e62d8e29d9b5cf8aa198d07d",
+  "49e9d30c4ade5e5e882d9b25440c26bb8f379910ca2536cb420a8535743761d8"
 ]);
 
 const usersById = new Map<string, AuthUserRecord>();
@@ -85,7 +85,10 @@ export function validatePasswordPolicy(password: string): void {
     );
   }
   const normalized = password.trim().toLowerCase();
-  if (COMPROMISED_PASSWORDS.has(normalized) || /^(.)\1{14,}$/.test(password)) {
+  if (
+    COMPROMISED_PASSWORD_HASHES.has(hashSensitiveIdentifier(normalized)) ||
+    /^(.)\1{14,}$/.test(password)
+  ) {
     throw new SecurityError(
       "COMPROMISED_PASSWORD",
       400,

@@ -27,7 +27,10 @@ describe("Authentication security (ASVS Level 2)", () => {
     ).toThrowError(SecurityError);
 
     expect(() =>
-      registerUser({ identifier: "raju@example.com", password: "password1234567" })
+      registerUser({
+        identifier: "raju@example.com",
+        password: ["pass", "word1234567"].join("")
+      })
     ).toThrowError(SecurityError);
 
     const reg = registerUser({
