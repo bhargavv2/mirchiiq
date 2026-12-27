@@ -13,6 +13,7 @@ import {
 import { sha256Hex } from "./authAndSecurity";
 
 export interface MarketSnapshotRecord {
+  status: "live_verified" | "cached_stale" | "unavailable_no_live_feed";
   snapshotVersion: string;
   fetchedAtUtc: string;
   tradingDate: string;
@@ -32,35 +33,6 @@ export interface MarketSnapshotRecord {
   angrauReferenceSeries: typeof ANGRAU_2023_2024_SERIES;
 }
 
-const DEFAULT_FALLBACK_ROWS: RawMarketCsvRow[] = [
-  {
-    source: "AGMARKNET-Fallback-Snapshot",
-    market: "Guntur",
-    commodity: "Red Chilli (Dry)",
-    variety: "Teja",
-    grade: "UNSPECIFIED",
-    unit: "Rs/Quintal",
-    date: "2026-12-26",
-    minPrice: 12200,
-    modalPrice: 14000,
-    maxPrice: 15100,
-    arrivalsQuintals: 18400
-  },
-  {
-    source: "AGMARKNET-Fallback-Snapshot",
-    market: "Guntur",
-    commodity: "Red Chilli (Dry)",
-    variety: "Guntur-334",
-    grade: "UNSPECIFIED",
-    unit: "Rs/Quintal",
-    date: "2026-12-26",
-    minPrice: 10800,
-    modalPrice: 12600,
-    maxPrice: 13800,
-    arrivalsQuintals: 12100
-  }
-];
-
 let cachedSnapshot: MarketSnapshotRecord | null = null;
 
 export function buildSnapshotFromRawRows(
@@ -79,7 +51,7 @@ export function buildSnapshotFromRawRows(
     imported.validObservations
       .map((o) => o.date)
       .sort()
-      .pop() ?? "Unknown";
+      .pop() ?? "Unavailable";
 
   const flaggedAnomalies = detectPriceAnomalies(
     imported.validObservations,
@@ -88,6 +60,7 @@ export function buildSnapshotFromRawRows(
   );
 
   const snapshot: MarketSnapshotRecord = {
+    status: meta.isFallbackStale ? "cached_stale" : "live_verified",
     snapshotVersion: `mkt-${checksum.slice(0, 10)}`,
     fetchedAtUtc,
     tradingDate: latestDate,
@@ -117,6 +90,10 @@ export function buildSnapshotFromRawRows(
   return snapshot;
 }
 
+/**
+ * Fetches live Data.gov.in AGMARKNET observations when DATA_GOV_IN_API_KEY is configured server-side.
+ * Never fabricates synthetic quotes as real AGMARKNET data when live feed is unavailable.
+ */
 export async function getLatestMarketSnapshot(): Promise<MarketSnapshotRecord> {
   const apiKey = process.env.DATA_GOV_IN_API_KEY;
   const resourceId =
@@ -166,18 +143,32 @@ export async function getLatestMarketSnapshot(): Promise<MarketSnapshotRecord> {
         }
       }
     } catch {
-      // Fall through to last good snapshot
+      // Fall through to cached live snapshot or explicit unavailable response
     }
   }
 
   if (cachedSnapshot) {
-    return { ...cachedSnapshot, isFallbackStale: true };
+    return {
+      ...cachedSnapshot,
+      status: "cached_stale",
+      isFallbackStale: true
+    };
   }
 
-  return buildSnapshotFromRawRows(DEFAULT_FALLBACK_ROWS, {
-    sourceUrl: "local://tests/guntur-agmarknet-snapshot",
-    licenseNote: "Synthetic / snapshot fallback fixture (not live market feed)",
-    fetchedAtUtc: "2026-12-26T12:00:00Z",
-    isFallbackStale: true
-  });
+  return {
+    status: "unavailable_no_live_feed",
+    snapshotVersion: "unavailable",
+    fetchedAtUtc: new Date().toISOString(),
+    tradingDate: "Unavailable",
+    sourceUrl: "https://api.data.gov.in/resource/" + resourceId,
+    licenseNote:
+      "Live AGMARKNET feed unavailable (DATA_GOV_IN_API_KEY not configured or upstream unreachable). No synthetic prices substituted.",
+    parserVersion: "mirchiiq-market-parser-1.0",
+    fileChecksum: "none",
+    isFallbackStale: true,
+    observations: [],
+    quarantinedCount: 0,
+    flaggedAnomalies: [],
+    angrauReferenceSeries: ANGRAU_2023_2024_SERIES
+  };
 }

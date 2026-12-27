@@ -12,7 +12,7 @@ export async function GET(
     rateLimitEndpoint: "public_passport",
     handler: async () => {
       const { token } = await context.params;
-      const result = mirchiStore.getPublicPassport(token);
+      const result = await mirchiStore.getPublicPassportAsync(token);
 
       if (result.status !== "active") {
         return NextResponse.json(

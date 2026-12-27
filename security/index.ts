@@ -7,6 +7,7 @@ export * from "./sanitization";
 export * from "./rate-limiter";
 export * from "./authentication";
 export * from "./session-management";
+export * from "./jwt";
 export * from "./permissions";
 export * from "./authorization";
 export * from "./tenant-isolation";

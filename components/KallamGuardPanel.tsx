@@ -86,8 +86,7 @@ export function KallamGuardPanel({ lang }: KallamGuardPanelProps) {
       const res = await fetch("/api/passports", {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
-          "x-mirchiiq-actor": "farmer-demo-1"
+          "Content-Type": "application/json"
         },
         body: JSON.stringify({
           lotId: "demo-lot-60-teja",
@@ -115,6 +114,23 @@ export function KallamGuardPanel({ lang }: KallamGuardPanelProps) {
           }
         })
       });
+      if (res.status === 401) {
+        // Guest preview QR only when unauthenticated; never forge identity headers
+        const previewPayload = JSON.stringify({
+          previewOnly: true,
+          lotAlias,
+          variety: "Teja",
+          moistureEstPct: includeMoistureEst ? estimate.estimatedMoisturePct : null,
+          note: "Sign in to issue a persisted, server-revocable QR passport."
+        });
+        const qr = await QRCode.toDataURL(previewPayload, { width: 180, margin: 1 });
+        setPassportQrDataUrl(qr);
+        setPassportToken(null);
+        setPassportError(
+          "Guest preview QR generated locally. Sign in with a verified session to publish a persisted, revocable buyer link."
+        );
+        return;
+      }
       const json = await res.json();
       if (!res.ok) {
         setPassportError(json.error ?? "Could not create passport");
@@ -135,10 +151,7 @@ export function KallamGuardPanel({ lang }: KallamGuardPanelProps) {
   async function handleRevokePassport() {
     if (!passportToken) return;
     const res = await fetch(`/api/passports/${passportToken}/revoke`, {
-      method: "POST",
-      headers: {
-        "x-mirchiiq-actor": "farmer-demo-1"
-      }
+      method: "POST"
     });
     if (res.ok) {
       setPassportRevoked(true);

@@ -13,6 +13,13 @@ import {
   StockEventRequest
 } from "@/domain";
 import { sha256Hex } from "./authAndSecurity";
+import {
+  commitStockEventPg,
+  createPassportPg,
+  getPublicPassportPg,
+  revokePassportPg,
+  withPgRlsTransaction
+} from "./postgresStore";
 
 export interface StoredLotRecord {
   lotId: string;
@@ -42,10 +49,23 @@ export interface AuditLogEntry {
   createdAtUtc: string;
 }
 
+export type StorePersistenceMode = "postgresql_rls" | "isolated_dev_memory";
+
+export function getPersistenceMode(): StorePersistenceMode {
+  return process.env.DATABASE_URL ? "postgresql_rls" : "isolated_dev_memory";
+}
+
+function isDemoSeedEnabled(): boolean {
+  return (
+    process.env.NODE_ENV !== "production" ||
+    process.env.MIRCHIIQ_ISOLATED_DEMO === "true"
+  );
+}
+
 /**
- * In-memory + PostgREST-ready repository layer.
- * Keeps private financial payloads out of audit logs and buyer QR views.
- * Note: In Amplify production, wire AMPLIFY_DATA_API_URL + user JWT so PostgreSQL RLS enforces the same checks.
+ * Storage facade:
+ * - Uses transactional PostgreSQL with RLS (`lib/postgresStore.ts`) when `DATABASE_URL` is configured.
+ * - Uses isolated dev/test memory store ONLY when `DATABASE_URL` is unset (and never mixes demo records into production Postgres).
  */
 class MirchiStore {
   private lots = new Map<string, StoredLotRecord>();
@@ -54,7 +74,9 @@ class MirchiStore {
   private auditEvents: AuditLogEntry[] = [];
 
   constructor() {
-    this.seedDefaults();
+    if (isDemoSeedEnabled()) {
+      this.seedDefaults();
+    }
   }
 
   public seedDefaults(): void {
@@ -62,6 +84,10 @@ class MirchiStore {
     this.idempotency.clear();
     this.passportsByDigest.clear();
     this.auditEvents = [];
+
+    if (!isDemoSeedEnabled()) {
+      return;
+    }
 
     this.lots.set(SIXTY_BAG_INVENTORY_FIXTURE.lotId, {
       lotId: SIXTY_BAG_INVENTORY_FIXTURE.lotId,
@@ -88,7 +114,28 @@ class MirchiStore {
     );
   }
 
-  public revokeOperatorAccess(lotId: string, ownerId: string, operatorUserId: string): boolean {
+  public async canActorAccessLotAsync(
+    lotId: string,
+    actorId: string,
+    purpose: "decision_assist" | "drying_log"
+  ): Promise<boolean> {
+    if (getPersistenceMode() === "postgresql_rls") {
+      return withPgRlsTransaction(actorId, async (client) => {
+        const res = await client.query<{ ok: boolean }>(
+          `SELECT public.has_farmer_access(farmer_id, $2) AS ok FROM lots WHERE id = $1`,
+          [lotId, purpose]
+        );
+        return Boolean(res.rows[0]?.ok);
+      });
+    }
+    return this.canActorAccessLot(lotId, actorId, purpose);
+  }
+
+  public revokeOperatorAccess(
+    lotId: string,
+    ownerId: string,
+    operatorUserId: string
+  ): boolean {
     const lot = this.lots.get(lotId);
     if (!lot || lot.ownerUserId !== ownerId) return false;
     lot.authorizedOperators = lot.authorizedOperators.filter(
@@ -104,6 +151,15 @@ class MirchiStore {
 
   public ensureLotForTest(record: StoredLotRecord): void {
     this.lots.set(record.lotId, record);
+  }
+
+  public async commitStockEventAsync(
+    event: StockEventRequest
+  ): Promise<{ state: LotInventoryState; replayed: boolean }> {
+    if (getPersistenceMode() === "postgresql_rls") {
+      return commitStockEventPg(event);
+    }
+    return this.commitStockEvent(event);
   }
 
   public commitStockEvent(
@@ -152,7 +208,11 @@ class MirchiStore {
     lotId: string,
     actorId: string,
     reading: Omit<DryingReading, "readingId" | "serverReceivedAtUtc">
-  ): { reading: DryingReading; estimate: ReturnType<typeof evaluateDryingSeries>; implausible: boolean } {
+  ): {
+    reading: DryingReading;
+    estimate: ReturnType<typeof evaluateDryingSeries>;
+    implausible: boolean;
+  } {
     const lot = this.lots.get(lotId);
     if (!lot) {
       throw new Error("Lot not found");
@@ -179,13 +239,30 @@ class MirchiStore {
     return { reading: fullReading, estimate, implausible };
   }
 
+  public async createPassportAsync(params: {
+    lotId: string;
+    ownerUserId: string;
+    publicFields: PublicPassportFields;
+    expiresInHours?: number;
+  }): Promise<{ rawToken: string; passportId: string; expiresAtUtc: string }> {
+    if (getPersistenceMode() === "postgresql_rls") {
+      return createPassportPg(params);
+    }
+    const { rawToken, record } = this.createPassport(params);
+    return {
+      rawToken,
+      passportId: record.passportId,
+      expiresAtUtc: record.expiresAtUtc
+    };
+  }
+
   public createPassport(params: {
     lotId: string;
     ownerUserId: string;
     publicFields: PublicPassportFields;
     expiresInHours?: number;
   }): { rawToken: string; record: StoredPassportRecord } {
-    const rawToken = crypto.randomBytes(18).toString("base64url");
+    const rawToken = crypto.randomBytes(24).toString("base64url");
     const tokenDigest = sha256Hex(rawToken);
     const expiresAtUtc = new Date(
       Date.now() + (params.expiresInHours ?? 168) * 3600 * 1000
@@ -205,6 +282,13 @@ class MirchiStore {
     this.passportsByDigest.set(tokenDigest, record);
     this.recordAudit(params.ownerUserId, "passport", record.passportId, "CREATE_PASSPORT");
     return { rawToken, record };
+  }
+
+  public async getPublicPassportAsync(rawToken: string) {
+    if (getPersistenceMode() === "postgresql_rls") {
+      return getPublicPassportPg(rawToken);
+    }
+    return this.getPublicPassport(rawToken);
   }
 
   public getPublicPassport(rawToken: string): {
@@ -228,6 +312,16 @@ class MirchiStore {
       publicFields: record.publicFields,
       expiresAtUtc: record.expiresAtUtc
     };
+  }
+
+  public async revokePassportAsync(
+    rawToken: string,
+    actorUserId: string
+  ): Promise<boolean> {
+    if (getPersistenceMode() === "postgresql_rls") {
+      return revokePassportPg(rawToken, actorUserId);
+    }
+    return this.revokePassport(rawToken, actorUserId);
   }
 
   public revokePassport(rawToken: string, actorUserId: string): boolean {

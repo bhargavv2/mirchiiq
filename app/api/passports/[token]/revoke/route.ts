@@ -14,7 +14,7 @@ export async function POST(
     requireAuth: true,
     handler: async ({ actor }) => {
       const { token } = await context.params;
-      const revoked = mirchiStore.revokePassport(token, actor.actorId!);
+      const revoked = await mirchiStore.revokePassportAsync(token, actor.actorId!);
       if (!revoked) {
         throw new SecurityError(
           "FORBIDDEN",

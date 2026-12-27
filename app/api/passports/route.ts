@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { runApiPipeline } from "@/lib/apiPipeline";
-import { mirchiStore } from "@/lib/dataStore";
+import { getPersistenceMode, mirchiStore } from "@/lib/dataStore";
 import {
   authorizePassportPublication,
   sanitizePublicPassport,
@@ -22,35 +22,47 @@ export async function POST(request: Request) {
     rateLimitEndpoint: "general_api",
     requireAuth: true,
     schema: CreatePassportSchema,
-    handler: ({ actor, body }) => {
+    handler: async ({ actor, body }) => {
       const actorId = actor.actorId!;
-      const lot = mirchiStore.getLot(body.lotId);
-      if (!lot) {
-        throw new SecurityError("FORBIDDEN", 403, "Lot not found or forbidden.");
-      }
-      authorizePassportPublication({
-        actorUserId: actorId,
-        lotOwnerUserId: lot.ownerUserId,
-        hasDelegatedConsent: mirchiStore.canActorAccessLot(
+      if (getPersistenceMode() === "postgresql_rls") {
+        const allowed = await mirchiStore.canActorAccessLotAsync(
           body.lotId,
           actorId,
           "decision_assist"
-        )
-      });
+        );
+        if (!allowed) {
+          throw new SecurityError("FORBIDDEN", 403, "Lot not found or forbidden.");
+        }
+      } else {
+        const lot = mirchiStore.getLot(body.lotId);
+        if (!lot) {
+          throw new SecurityError("FORBIDDEN", 403, "Lot not found or forbidden.");
+        }
+        authorizePassportPublication({
+          actorUserId: actorId,
+          lotOwnerUserId: lot.ownerUserId,
+          hasDelegatedConsent: mirchiStore.canActorAccessLot(
+            body.lotId,
+            actorId,
+            "decision_assist"
+          )
+        });
+      }
 
       const sanitized = sanitizePublicPassport(body.publicFields);
-      const { rawToken, record } = mirchiStore.createPassport({
-        lotId: body.lotId,
-        ownerUserId: lot.ownerUserId,
-        publicFields: sanitized,
-        expiresInHours: body.expiresInHours ?? 168
-      });
+      const { rawToken, passportId, expiresAtUtc } =
+        await mirchiStore.createPassportAsync({
+          lotId: body.lotId,
+          ownerUserId: actorId,
+          publicFields: sanitized,
+          expiresInHours: body.expiresInHours ?? 168
+        });
 
       writeAuditEvent({
         actorId,
         action: "PUBLIC_PASSPORT_PUBLISHED",
         resourceType: "passport",
-        resourceId: record.passportId,
+        resourceId: passportId,
         outcome: "allow",
         reasonCode: "PUBLISHED",
         severity: "medium"
@@ -58,10 +70,10 @@ export async function POST(request: Request) {
 
       return NextResponse.json(
         {
-          passportId: record.passportId,
+          passportId,
           token: rawToken,
           sharePath: `/p/${rawToken}`,
-          expiresAtUtc: record.expiresAtUtc
+          expiresAtUtc
         },
         { status: 201 }
       );

@@ -30,13 +30,18 @@ export async function POST(request: Request) {
     rateLimitEndpoint: "general_api",
     requireAuth: true,
     schema: StockEventSchema,
-    handler: ({ actor, body }) => {
+    handler: async ({ actor, body }) => {
       const actorId = actor.actorId!;
-      if (!mirchiStore.canActorAccessLot(body.lotId, actorId, "decision_assist")) {
+      const allowed = await mirchiStore.canActorAccessLotAsync(
+        body.lotId,
+        actorId,
+        "decision_assist"
+      );
+      if (!allowed) {
         throw new SecurityError("FORBIDDEN", 403, "Not authorized for this lot.");
       }
       try {
-        const result = mirchiStore.commitStockEvent({ ...body, actorId });
+        const result = await mirchiStore.commitStockEventAsync({ ...body, actorId });
         return NextResponse.json(result, { status: 200 });
       } catch (err) {
         if (err instanceof InventoryError) {

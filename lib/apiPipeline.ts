@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   ActiveSession,
-  enforceRateLimit,
+  enforceDistributedRateLimit,
   extractSessionFromCookieHeader,
   generateCSRFToken,
   RateLimitEndpoint,
@@ -14,6 +14,7 @@ import {
   validateRequestOrigin,
   validateRequestSchema,
   validateRequestSize,
+  verifyBearerJwt,
   verifyCSRFToken,
   writeAuditEvent
 } from "@/security";
@@ -32,48 +33,55 @@ export function getClientIp(request: Request): string {
   return "127.0.0.1";
 }
 
-export function resolveActorContext(request: Request): ResolvedActorContext {
+/**
+ * Resolves caller identity strictly from cryptographic proof:
+ * 1. Signed HttpOnly session cookie (`mirchiiq_sid`), OR
+ * 2. Verified `Authorization: Bearer <JWT>` (signature, iss, aud, exp, sub).
+ * Never accepts unverified caller-supplied headers such as `x-mirchiiq-actor`.
+ */
+export async function resolveActorContext(
+  request: Request
+): Promise<ResolvedActorContext> {
   const clientIp = getClientIp(request);
-  const cookieHeader = request.headers.get("cookie");
-  const session = extractSessionFromCookieHeader(cookieHeader);
 
-  if (session) {
+  // 1. Check signed HttpOnly cookie
+  const cookieHeader = request.headers.get("cookie");
+  const cookieSession = extractSessionFromCookieHeader(cookieHeader);
+  if (cookieSession) {
     return {
-      actorId: session.userId,
-      role: session.role,
-      organizationId: session.organizationId,
-      session,
+      actorId: cookieSession.userId,
+      role: cookieSession.role,
+      organizationId: cookieSession.organizationId,
+      session: cookieSession,
       clientIp
     };
   }
 
-  // Test/local-dev convenience header ONLY outside production; never accepted in production builds
-  if (process.env.NODE_ENV !== "production") {
-    const testActor = request.headers.get("x-mirchiiq-actor")?.trim();
-    if (testActor) {
-      const testRole =
-        (request.headers.get("x-mirchiiq-role") as UserRole | null) ?? "farmer";
-      const testOrg = request.headers.get("x-mirchiiq-org") ?? null;
-      return {
-        actorId: testActor,
-        role: testRole,
-        organizationId: testOrg,
-        session: {
-          sessionId: `test-sid-${testActor}`,
-          userId: testActor,
-          role: testRole,
-          organizationId: testOrg,
-          mfaVerified: true,
-          deviceLabel: "Test Harness",
-          clientIp,
-          issuedAtMs: Date.now(),
-          lastReauthenticatedAtMs: Date.now(),
-          expiresAtMs: Date.now() + 3600_000,
-          revoked: false
-        },
-        clientIp
-      };
-    }
+  // 2. Check Authorization: Bearer <JWT>
+  const authHeader = request.headers.get("authorization");
+  if (authHeader && authHeader.toLowerCase().startsWith("bearer ")) {
+    const token = authHeader.slice(7).trim();
+    const claims = await verifyBearerJwt(token);
+    const jwtSession: ActiveSession = {
+      sessionId: `jwt:${claims.sub}`,
+      userId: claims.sub,
+      role: claims.role,
+      organizationId: claims.organizationId,
+      mfaVerified: true,
+      deviceLabel: "Bearer JWT",
+      clientIp,
+      issuedAtMs: Date.now(),
+      lastReauthenticatedAtMs: Date.now(),
+      expiresAtMs: Date.now() + 3600_000,
+      revoked: false
+    };
+    return {
+      actorId: claims.sub,
+      role: claims.role,
+      organizationId: claims.organizationId,
+      session: jwtSession,
+      clientIp
+    };
   }
 
   return {
@@ -87,7 +95,7 @@ export function resolveActorContext(request: Request): ResolvedActorContext {
 
 /**
  * Consistent Section 4 API Security Pipeline:
- * Method -> Size & Rate Limit -> Origin/CSRF -> Authentication -> Zod Schema -> Handler -> Audit & Safe Error.
+ * Method -> Identity -> Rate Limit -> Origin/CSRF -> Auth -> Zod Schema -> Handler -> Safe Error.
  */
 export async function runApiPipeline<TSchema extends z.ZodTypeAny>(params: {
   request: Request;
@@ -104,9 +112,9 @@ export async function runApiPipeline<TSchema extends z.ZodTypeAny>(params: {
 }): Promise<NextResponse> {
   try {
     validateHTTPMethod(params.request, params.allowedMethods);
-    const actor = resolveActorContext(params.request);
+    const actor = await resolveActorContext(params.request);
 
-    enforceRateLimit({
+    await enforceDistributedRateLimit({
       endpoint: params.rateLimitEndpoint,
       clientIp: actor.clientIp,
       actorId: actor.actorId

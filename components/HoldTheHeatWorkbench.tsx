@@ -107,8 +107,13 @@ export function HoldTheHeatWorkbench({
     isDemoMode ? 14000 : 13500
   );
   const [tenfoldConfirmed, setTenfoldConfirmed] = useState(false);
-  const [sliderBags, setSliderBags] = useState<number>(23);
-  const [workerResult, setWorkerResult] = useState<HoldTheHeatResult | null>(null);
+  const [sliderSelection, setSliderSelection] = useState<{
+    digest: string;
+    bags: number;
+  } | null>(null);
+  const [asyncWorkerResult, setAsyncWorkerResult] = useState<HoldTheHeatResult | null>(
+    null
+  );
   const [calcDurationMs, setCalcDurationMs] = useState<number | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const [audioFallbackNote, setAudioFallbackNote] = useState<string | null>(null);
@@ -189,13 +194,13 @@ export function HoldTheHeatWorkbench({
     };
   }, [form, isDemoMode]);
 
-  useEffect(() => {
-    const start = performance.now();
-    // Run synchronous pure fallback immediately, and also verify via Web Worker when supported
-    const syncResult = calculateHoldTheHeat(domainInput);
-    setWorkerResult(syncResult);
-    setCalcDurationMs(Number((performance.now() - start).toFixed(1)));
+  const syncResult = useMemo(() => calculateHoldTheHeat(domainInput), [domainInput]);
+  const workerResult =
+    asyncWorkerResult && asyncWorkerResult.inputDigest === syncResult.inputDigest
+      ? asyncWorkerResult
+      : syncResult;
 
+  useEffect(() => {
     if (typeof Worker !== "undefined") {
       try {
         if (!workerRef.current) {
@@ -211,7 +216,7 @@ export function HoldTheHeatWorkbench({
           if (e.data.requestId !== latestReqId.current) {
             return; // Discard stale slider/input worker result
           }
-          setWorkerResult(e.data.holdTheHeat);
+          setAsyncWorkerResult(e.data.holdTheHeat);
           setCalcDurationMs(Number((performance.now() - t0).toFixed(1)));
         };
 
@@ -230,7 +235,7 @@ export function HoldTheHeatWorkbench({
           gapPreservationMode: "constant_ratio"
         });
       } catch {
-        // Fallback already computed synchronously
+        // Fallback already computed synchronously via syncResult
       }
     }
   }, [domainInput]);
@@ -242,16 +247,10 @@ export function HoldTheHeatWorkbench({
     };
   }, []);
 
-  useEffect(() => {
-    if (
-      workerResult?.smallestFeasibleBags !== null &&
-      workerResult?.smallestFeasibleBags !== undefined
-    ) {
-      setSliderBags(workerResult.smallestFeasibleBags);
-    } else if (workerResult) {
-      setSliderBags(workerResult.totalBags);
-    }
-  }, [workerResult]);
+  const sliderBags =
+    sliderSelection && sliderSelection.digest === workerResult.inputDigest
+      ? sliderSelection.bags
+      : workerResult.smallestFeasibleBags ?? workerResult.totalBags;
 
   const tenfoldCheck = useMemo(
     () =>
@@ -1023,7 +1022,12 @@ export function HoldTheHeatWorkbench({
               min={0}
               max={workerResult.totalBags}
               value={sliderBags}
-              onChange={(e) => setSliderBags(Number(e.target.value))}
+              onChange={(e) =>
+                setSliderSelection({
+                  digest: workerResult.inputDigest,
+                  bags: Number(e.target.value)
+                })
+              }
               className="mt-3 w-full accent-[#113127]"
             />
 

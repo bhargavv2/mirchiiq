@@ -26,6 +26,8 @@ describe("Dataset package integrity & separation", () => {
       "utf8"
     );
     expect(synFarmers).toContain("SYNTHETIC_DEMO_ONLY");
-    expect(fs.existsSync(path.join(root, "mirchiiq.db"))).toBe(true);
+    expect(
+      fs.existsSync(path.resolve(__dirname, "..", "migrations", "005_seed_datasets.sql"))
+    ).toBe(true);
   });
 });

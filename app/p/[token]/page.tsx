@@ -6,7 +6,7 @@ export default async function PublicPassportPage(props: {
   params: Promise<{ token: string }>;
 }) {
   const { token } = await props.params;
-  const passport = mirchiStore.getPublicPassport(token);
+  const passport = await mirchiStore.getPublicPassportAsync(token);
 
   if (passport.status !== "active" || !passport.publicFields) {
     return (

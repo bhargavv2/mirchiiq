@@ -89,12 +89,16 @@ export async function POST(request: Request) {
     allowedMethods: ["POST"],
     rateLimitEndpoint: "decision_report",
     schema: DecisionRequestSchema,
-    handler: ({ actor, body }) => {
+    handler: async ({ actor, body }) => {
       if (body.lotId && body.lotId !== "demo-lot-60-teja") {
-        if (
-          !actor.actorId ||
-          !mirchiStore.canActorAccessLot(body.lotId, actor.actorId, "decision_assist")
-        ) {
+        const allowed = actor.actorId
+          ? await mirchiStore.canActorAccessLotAsync(
+              body.lotId,
+              actor.actorId,
+              "decision_assist"
+            )
+          : false;
+        if (!allowed) {
           throw new SecurityError("FORBIDDEN", 403, "Access denied to private lot.");
         }
       }

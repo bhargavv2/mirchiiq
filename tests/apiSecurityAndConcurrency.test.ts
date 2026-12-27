@@ -5,14 +5,24 @@ import { POST as postPassports } from "@/app/api/passports/route";
 import { GET as getPassport } from "@/app/api/passports/[token]/route";
 import { POST as revokePassport } from "@/app/api/passports/[token]/revoke/route";
 import { SIXTY_BAG_TEJA_FIXTURE } from "@/domain";
+import { getLatestMarketSnapshot } from "@/lib/agmarknetAdapter";
 import { mirchiStore } from "@/lib/dataStore";
+import { issueSignedJwt, resetRateLimitsForTests } from "@/security";
 
-function jsonReq(url: string, body: unknown, actorId?: string): Request {
+async function jwtReq(
+  url: string,
+  body: unknown,
+  actor?: { sub: string; role?: "farmer" | "fpo_admin" | "cold_storage_operator" }
+): Promise<Request> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json"
   };
-  if (actorId) {
-    headers["x-mirchiiq-actor"] = actorId;
+  if (actor) {
+    const token = await issueSignedJwt({
+      sub: actor.sub,
+      role: actor.role ?? "farmer"
+    });
+    headers.Authorization = `Bearer ${token}`;
   }
   return new Request(url, {
     method: "POST",
@@ -21,8 +31,9 @@ function jsonReq(url: string, body: unknown, actorId?: string): Request {
   });
 }
 
-describe("API authorization, idempotency, concurrency, and QR passport privacy", () => {
+describe("API authorization, JWT trust boundary, concurrency, and QR passport privacy", () => {
   beforeEach(() => {
+    resetRateLimitsForTests();
     mirchiStore.seedDefaults();
     mirchiStore.ensureLotForTest({
       lotId: "private-lot-1",
@@ -51,32 +62,69 @@ describe("API authorization, idempotency, concurrency, and QR passport privacy",
     });
   });
 
-  it("blocks unrelated operators and honors permission revocation", async () => {
+  it("ignores spoofed x-mirchiiq-actor headers and requires verified JWT or session cookie", async () => {
+    const spoofedHeaderReq = new Request("http://localhost/api/stock-events", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-mirchiiq-actor": "farmer-owner-1"
+      },
+      body: JSON.stringify({
+        lotId: "private-lot-1",
+        expectedRevision: 1,
+        idempotencyKey: "spoof-1",
+        eventType: "SALE",
+        bagDelta: 10,
+        netGramsDelta: 400_000
+      })
+    });
+    const res = await postStockEvents(spoofedHeaderReq);
+    expect(res.status).toBe(401);
+
+    const forgedBearerReq = new Request("http://localhost/api/stock-events", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer invalid.forged.jwt"
+      },
+      body: JSON.stringify({
+        lotId: "private-lot-1",
+        expectedRevision: 1,
+        idempotencyKey: "spoof-2",
+        eventType: "SALE",
+        bagDelta: 10,
+        netGramsDelta: 400_000
+      })
+    });
+    const forgedRes = await postStockEvents(forgedBearerReq);
+    expect(forgedRes.status).toBe(401);
+  });
+
+  it("blocks unrelated operators and honors permission revocation with verified JWTs", async () => {
     const deniedRes = await postDecisions(
-      jsonReq(
+      await jwtReq(
         "http://localhost/api/decisions",
         { lotId: "private-lot-1", input: SIXTY_BAG_TEJA_FIXTURE },
-        "unrelated-operator-99"
+        { sub: "unrelated-operator-99", role: "cold_storage_operator" }
       )
     );
     expect(deniedRes.status).toBe(403);
 
     const allowedRes = await postDecisions(
-      jsonReq(
+      await jwtReq(
         "http://localhost/api/decisions",
         { lotId: "private-lot-1", input: SIXTY_BAG_TEJA_FIXTURE },
-        "fpo-op-1"
+        { sub: "fpo-op-1", role: "fpo_admin" }
       )
     );
     expect(allowedRes.status).toBe(200);
 
-    // Revoke operator consent and verify access is removed
     mirchiStore.revokeOperatorAccess("private-lot-1", "farmer-owner-1", "fpo-op-1");
     const afterRevokeRes = await postDecisions(
-      jsonReq(
+      await jwtReq(
         "http://localhost/api/decisions",
         { lotId: "private-lot-1", input: SIXTY_BAG_TEJA_FIXTURE },
-        "fpo-op-1"
+        { sub: "fpo-op-1", role: "fpo_admin" }
       )
     );
     expect(afterRevokeRes.status).toBe(403);
@@ -84,7 +132,7 @@ describe("API authorization, idempotency, concurrency, and QR passport privacy",
 
   it("enforces duplicate transaction idempotency and rejects conflicting payloads & concurrent sales", async () => {
     const first = await postStockEvents(
-      jsonReq(
+      await jwtReq(
         "http://localhost/api/stock-events",
         {
           lotId: "private-lot-1",
@@ -94,7 +142,7 @@ describe("API authorization, idempotency, concurrency, and QR passport privacy",
           bagDelta: 40,
           netGramsDelta: 1_600_000
         },
-        "farmer-owner-1"
+        { sub: "farmer-owner-1" }
       )
     );
     expect(first.status).toBe(200);
@@ -102,9 +150,8 @@ describe("API authorization, idempotency, concurrency, and QR passport privacy",
     expect(firstJson.replayed).toBe(false);
     expect(firstJson.state.revision).toBe(2);
 
-    // Exact retry replays original response cleanly
     const retry = await postStockEvents(
-      jsonReq(
+      await jwtReq(
         "http://localhost/api/stock-events",
         {
           lotId: "private-lot-1",
@@ -114,16 +161,15 @@ describe("API authorization, idempotency, concurrency, and QR passport privacy",
           bagDelta: 40,
           netGramsDelta: 1_600_000
         },
-        "farmer-owner-1"
+        { sub: "farmer-owner-1" }
       )
     );
     expect(retry.status).toBe(200);
     const retryJson = await retry.json();
     expect(retryJson.replayed).toBe(true);
 
-    // Same idempotency key with conflicting payload fails with 409
     const conflictingPayload = await postStockEvents(
-      jsonReq(
+      await jwtReq(
         "http://localhost/api/stock-events",
         {
           lotId: "private-lot-1",
@@ -133,14 +179,13 @@ describe("API authorization, idempotency, concurrency, and QR passport privacy",
           bagDelta: 25,
           netGramsDelta: 1_000_000
         },
-        "farmer-owner-1"
+        { sub: "farmer-owner-1" }
       )
     );
     expect(conflictingPayload.status).toBe(409);
 
-    // Concurrent sale of another 40 bags at stale revision 1 fails with 409
     const concurrentSale = await postStockEvents(
-      jsonReq(
+      await jwtReq(
         "http://localhost/api/stock-events",
         {
           lotId: "private-lot-1",
@@ -150,16 +195,15 @@ describe("API authorization, idempotency, concurrency, and QR passport privacy",
           bagDelta: 40,
           netGramsDelta: 1_600_000
         },
-        "farmer-owner-1"
+        { sub: "farmer-owner-1" }
       )
     );
     expect(concurrentSale.status).toBe(409);
   });
 
   it("public QR passport omits all debts and reveals zero details once revoked", async () => {
-    // Reject passport containing private debt keys
     const badPassport = await postPassports(
-      jsonReq(
+      await jwtReq(
         "http://localhost/api/passports",
         {
           lotId: "private-lot-1",
@@ -179,14 +223,13 @@ describe("API authorization, idempotency, concurrency, and QR passport privacy",
             cashDue: 120000
           }
         },
-        "farmer-owner-1"
+        { sub: "farmer-owner-1" }
       )
     );
     expect(badPassport.status).toBe(400);
 
-    // Create valid passport
     const created = await postPassports(
-      jsonReq(
+      await jwtReq(
         "http://localhost/api/passports",
         {
           lotId: "private-lot-1",
@@ -205,7 +248,7 @@ describe("API authorization, idempotency, concurrency, and QR passport privacy",
             missingTests: ["No aflatoxin test"]
           }
         },
-        "farmer-owner-1"
+        { sub: "farmer-owner-1" }
       )
     );
     expect(created.status).toBe(201);
@@ -220,9 +263,12 @@ describe("API authorization, idempotency, concurrency, and QR passport privacy",
     expect(pubJson.publicFields.lotAlias).toBe("Lot A (Consented)");
     expect(JSON.stringify(pubJson)).not.toContain("120000");
 
-    // Revoke passport and confirm buyer gets 410 Gone with no private details
     const rev = await revokePassport(
-      jsonReq(`http://localhost/api/passports/${token}/revoke`, {}, "farmer-owner-1"),
+      await jwtReq(
+        `http://localhost/api/passports/${token}/revoke`,
+        {},
+        { sub: "farmer-owner-1" }
+      ),
       { params: Promise.resolve({ token }) }
     );
     expect(rev.status).toBe(200);
@@ -234,5 +280,15 @@ describe("API authorization, idempotency, concurrency, and QR passport privacy",
     expect(afterRev.status).toBe(410);
     const afterJson = await afterRev.json();
     expect(afterJson.publicFields).toBeUndefined();
+  });
+
+  it("fails safely when live AGMARKNET API key is absent (no fabricated quotes)", async () => {
+    const prevKey = process.env.DATA_GOV_IN_API_KEY;
+    delete process.env.DATA_GOV_IN_API_KEY;
+    const snap = await getLatestMarketSnapshot();
+    if (prevKey) process.env.DATA_GOV_IN_API_KEY = prevKey;
+
+    expect(snap.status).toBe("unavailable_no_live_feed");
+    expect(snap.observations).toEqual([]);
   });
 });

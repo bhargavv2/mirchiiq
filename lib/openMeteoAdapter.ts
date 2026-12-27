@@ -16,6 +16,11 @@ interface CachedWeather {
 const weatherCache = new Map<string, CachedWeather>();
 const CACHE_TTL_MS = 30 * 60 * 1000;
 
+/**
+ * Fetches live Open-Meteo hourly forecast in UTC and converts to IST.
+ * Fails safely: if Open-Meteo fails or times out, returns `unavailable_missing`
+ * and NEVER substitutes synthetic demo weather as a live advisory.
+ */
 export async function getGunturWeatherAdvisory(params?: {
   lat?: number;
   lon?: number;
@@ -94,8 +99,9 @@ export async function getGunturWeatherAdvisory(params?: {
     }
   }
 
-  return evaluateWeatherAdvisory(DEMO_WEATHER_POINTS_FIXTURE, nowIso, yardCoverMinutes, {
-    provider: "Open-Meteo (Offline Fixture Preview)",
+  // Fail safely: return unavailable_missing rather than synthetic weather
+  return evaluateWeatherAdvisory([], nowIso, yardCoverMinutes, {
+    provider: "Open-Meteo",
     attributionRequired:
       "Weather data by Open-Meteo.com (CC BY 4.0; non-commercial hosted tier)",
     isNonCommercialHostedTier: true

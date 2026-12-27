@@ -168,20 +168,25 @@ export function MarketEvidencePanel({ lang }: MarketEvidencePanelProps) {
           <div className="mt-3 space-y-3 text-xs sm:text-sm">
             <div className="rounded-lg border border-[#DCD7CC] bg-[#FAF8F4] p-3">
               <div>
-                <strong>Snapshot Version:</strong> {snapshot.snapshotVersion} •{" "}
+                <strong>Status:</strong> {snapshot.status} •{" "}
                 <strong>Trading Date:</strong> {snapshot.tradingDate} •{" "}
-                <strong>Status:</strong>{" "}
-                {snapshot.isFallbackStale
-                  ? "Last-good fallback snapshot (not live feed)"
-                  : "Live validated feed"}
+                <strong>Snapshot:</strong> {snapshot.snapshotVersion}
               </div>
               <div className="mt-1 text-xs text-[#55615C]">
-                Checksum: {snapshot.fileChecksum.slice(0, 16)}… • Quarantined rows:{" "}
-                {snapshot.quarantinedCount} • Parser: {snapshot.parserVersion}
+                {snapshot.licenseNote} • Checksum: {snapshot.fileChecksum.slice(0, 16)} • Quarantined rows:{" "}
+                {snapshot.quarantinedCount}
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            {snapshot.observations.length === 0 ? (
+              <div
+                role="alert"
+                className="rounded-lg border border-[#D9822B] bg-[#FFF8EC] p-3 text-xs font-medium text-[#7A4408]"
+              >
+                Live AGMARKNET quotes are currently unavailable (no server API key configured). MirchiIQ refuses to display synthetic prices as live Guntur market quotes.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs sm:text-sm">
                 <thead>
                   <tr className="bg-[#113127] text-white">
@@ -208,7 +213,8 @@ export function MarketEvidencePanel({ lang }: MarketEvidencePanelProps) {
                   ))}
                 </tbody>
               </table>
-            </div>
+              </div>
+            )}
           </div>
         )}
       </section>
