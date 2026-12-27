@@ -11,13 +11,12 @@ export default async function PublicPassportPage(props: {
   if (passport.status !== "active" || !passport.publicFields) {
     return (
       <main className="mx-auto max-w-xl px-4 py-12">
-        <div className="rounded-xl border border-[#B8332A] bg-[#FCECEB] p-6 text-center">
-          <h1 className="text-xl font-bold text-[#5F1813]">
+        <div className="rounded-xl border border-[var(--error)]/40 bg-[var(--error-soft)] p-6 text-center">
+          <h1 className="text-lg font-semibold text-[var(--error)]">
             MirchiIQ Lot Passport Unavailable
           </h1>
-          <p className="mt-2 text-sm text-[#5F1813]">
-            This buyer passport link is {passport.status}. No private grower or lot
-            information is shown.
+          <p className="mt-2 text-sm text-[var(--ink)]">
+            This buyer passport link is {passport.status}. No private grower or lot details are disclosed.
           </p>
         </div>
       </main>
@@ -28,51 +27,57 @@ export default async function PublicPassportPage(props: {
 
   return (
     <main className="mx-auto max-w-xl px-4 py-8">
-      <div className="rounded-xl border border-[#DCD7CC] bg-white p-6 shadow-sm">
-        <div className="flex items-center justify-between border-b border-[#E7E2D8] pb-3">
+      <article className="rounded-2xl border border-[var(--border)] bg-[var(--bg-surface)] p-6">
+        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--border)] pb-4">
           <div>
-            <div className="text-xs font-bold uppercase tracking-wide text-[#113127]">
-              MirchiIQ Buyer Passport (Consented Snapshot)
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--forest)]">
+              MirchiIQ Digital Lot Passport · Consented Record
             </div>
-            <h1 className="mt-1 text-xl font-extrabold text-[#1A1F1C]">
+            <h1 className="mt-1 text-xl font-semibold text-[var(--ink)]">
               {f.lotAlias}
             </h1>
           </div>
-          <span className="rounded-full bg-[#E2F3EA] px-3 py-1 text-xs font-bold text-[#113127]">
-            Active
+          <span className="rounded-md border border-[var(--leaf)]/30 bg-[var(--success-soft)] px-2.5 py-1 text-xs font-medium text-[var(--forest)]">
+            Published · Active
           </span>
         </div>
 
-        <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+        <dl className="mt-5 grid grid-cols-2 gap-4 text-sm">
           <div>
-            <dt className="text-xs text-[#55615C]">Variety</dt>
-            <dd className="font-semibold">{f.variety}</dd>
+            <dt className="text-xs text-[var(--muted)]">Variety</dt>
+            <dd className="mt-0.5 font-medium text-[var(--ink)]">{f.variety}</dd>
           </div>
           <div>
-            <dt className="text-xs text-[#55615C]">Crop Year & Status</dt>
-            <dd className="font-semibold">
+            <dt className="text-xs text-[var(--muted)]">Crop Year &amp; Status</dt>
+            <dd className="mt-0.5 font-medium text-[var(--ink)]">
               {f.cropYear} ({f.cropStatus === "new_crop" ? "New crop" : "Stored stock"})
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-[#55615C]">Stalk Status</dt>
-            <dd className="font-semibold">
+            <dt className="text-xs text-[var(--muted)]">Stalk Status</dt>
+            <dd className="mt-0.5 font-medium text-[var(--ink)]">
               {f.stalkStatus === "with_stalk" ? "With stalk" : "Stemless"}
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-[#55615C]">Bags</dt>
-            <dd className="font-semibold">{f.bagCount}</dd>
+            <dt className="text-xs text-[var(--muted)]">Declared Bag Count</dt>
+            <dd className="mt-0.5 font-medium text-[var(--ink)]">{f.bagCount} bags</dd>
           </div>
           <div>
-            <dt className="text-xs text-[#55615C]">Latest Meter Reading</dt>
-            <dd className="font-semibold">
-              {f.latestMeterReadingPct !== null ? `${f.latestMeterReadingPct}%` : "Not shared"}
+            <dt className="text-xs text-[var(--muted)]">
+              Measured Moisture (Instrument)
+            </dt>
+            <dd className="mt-0.5 font-medium text-[var(--ink)]">
+              {f.latestMeterReadingPct !== null
+                ? `${f.latestMeterReadingPct}%`
+                : "Not shared"}
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-[#55615C]">Wet-Basis Software Estimate</dt>
-            <dd className="font-semibold">
+            <dt className="text-xs text-[var(--muted)]">
+              Estimated Moisture (Software)
+            </dt>
+            <dd className="mt-0.5 font-medium text-[var(--ink)]">
               {f.latestMoistureEstimatePct !== null
                 ? `${f.latestMoistureEstimatePct}% (advisory)`
                 : "Unavailable / omitted"}
@@ -80,20 +85,20 @@ export default async function PublicPassportPage(props: {
           </div>
         </dl>
 
-        <div className="mt-4 rounded-lg bg-[#FAF8F4] p-3 text-xs text-[#3F4A45]">
+        <div className="mt-5 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-3.5 text-xs text-[var(--ink)]">
           <div>
-            <strong>Method:</strong> {f.dryingMethodSummary}
+            <strong>Measurement Provenance:</strong> {f.dryingMethodSummary}
           </div>
           <div className="mt-1">
-            <strong>Recorded dates:</strong> {f.recordedDates.join(", ") || "None"}
+            <strong>Recorded Dates:</strong> {f.recordedDates.join(", ") || "None"}
           </div>
           <div className="mt-1">
-            <strong>Evidence status:</strong> {f.evidenceStatus}
+            <strong>Evidence Status:</strong> {f.evidenceStatus}
           </div>
         </div>
 
-        <div className="mt-4 rounded-lg border border-[#D9822B] bg-[#FFF8EC] p-3 text-xs text-[#7A4408]">
-          <strong>Missing / Unverified Tests:</strong>
+        <div className="mt-4 rounded-lg border border-[var(--warning)]/40 bg-[var(--warning-soft)] p-3.5 text-xs text-[var(--ink)]">
+          <strong>Missing / Unverified Laboratory Reports:</strong>
           <ul className="mt-1 list-disc pl-4">
             {f.missingTests.map((t, idx) => (
               <li key={idx}>{t}</li>
@@ -101,11 +106,10 @@ export default async function PublicPassportPage(props: {
           </ul>
         </div>
 
-        <p className="mt-4 text-[11px] text-[#55615C]">
-          Expires (UTC): {passport.expiresAtUtc} • Cash obligations and credit records are
-          never included in buyer passports.
+        <p className="mt-5 border-t border-[var(--border)] pt-3 text-[11px] text-[var(--muted)]">
+          Expires (UTC): {passport.expiresAtUtc} · Farmer debts, loan pledges, and phone numbers are excluded by design.
         </p>
-      </div>
+      </article>
     </main>
   );
 }

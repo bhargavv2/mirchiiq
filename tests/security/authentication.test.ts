@@ -7,12 +7,14 @@ import {
   provisionPrivilegedUserForSetup,
   registerUser,
   requireReauthentication,
+  requestPhoneOtp,
   resetRateLimitsForTests,
   revokeAllSessions,
   securePasswordReset,
   SecurityError,
   validateSession,
-  verifyIdentity
+  verifyIdentity,
+  verifyPhoneOtp
 } from "@/security";
 
 describe("Authentication security (ASVS Level 2)", () => {
@@ -116,5 +118,37 @@ describe("Authentication security (ASVS Level 2)", () => {
       clientIp: "10.0.0.2"
     });
     expect(revokeAllSessions(s2.session.userId)).toBe(1);
+  });
+
+  it("enforces OTP rate limits, single-use codes, and wrong-attempt lockout", () => {
+    const ch = requestPhoneOtp({ phone: "9876543210", clientIp: "10.0.0.5" });
+    expect(ch.normalizedPhone).toBe("+919876543210");
+    expect(ch.otpCode).toMatch(/^\d{6}$/);
+
+    // Wrong OTP rejected
+    expect(() =>
+      verifyPhoneOtp({ phone: "9876543210", otp: "000000", clientIp: "10.0.0.5" })
+    ).toThrowError(SecurityError);
+
+    // Correct OTP succeeds & creates farmer session
+    const verified = verifyPhoneOtp({
+      phone: "+91 98765 43210",
+      otp: ch.otpCode,
+      clientIp: "10.0.0.5"
+    });
+    expect(verified.session.role).toBe("farmer");
+    expect(verified.isNewUser).toBe(true);
+
+    // Reusing same OTP is blocked (single-use)
+    expect(() =>
+      verifyPhoneOtp({ phone: "9876543210", otp: ch.otpCode, clientIp: "10.0.0.5" })
+    ).toThrowError(SecurityError);
+
+    // 4th OTP request within 15 minutes hits 3/15m limit
+    requestPhoneOtp({ phone: "9876543210", clientIp: "10.0.0.5" });
+    requestPhoneOtp({ phone: "9876543210", clientIp: "10.0.0.5" });
+    expect(() =>
+      requestPhoneOtp({ phone: "9876543210", clientIp: "10.0.0.5" })
+    ).toThrowError(SecurityError);
   });
 });

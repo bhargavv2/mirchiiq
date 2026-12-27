@@ -60,6 +60,15 @@ const resetTokens = new Map<
   string,
   { userId: string; expiresAtMs: number; used: boolean }
 >();
+const otpChallenges = new Map<
+  string,
+  {
+    codeDigest: string;
+    expiresAtMs: number;
+    attemptsRemaining: number;
+    used: boolean;
+  }
+>();
 
 function hashPasswordScrypt(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -513,10 +522,184 @@ export function expireSessionForTest(sessionId: string): void {
   }
 }
 
+export function normalizeIndianPhone(rawPhone: string): string {
+  const digits = rawPhone.replace(/[\s()-]/g, "").replace(/^\+/, "");
+  let tenDigits = digits;
+  if (digits.length === 12 && digits.startsWith("91")) {
+    tenDigits = digits.slice(2);
+  }
+  if (!/^[6-9]\d{9}$/.test(tenDigits)) {
+    throw new SecurityError(
+      "VALIDATION_ERROR",
+      400,
+      "Enter a valid 10-digit Indian mobile number."
+    );
+  }
+  return `+91${tenDigits}`;
+}
+
+export function requestPhoneOtp(params: {
+  phone: string;
+  clientIp?: string;
+}): {
+  normalizedPhone: string;
+  maskedPhone: string;
+  otpCode: string;
+  expiresInSeconds: number;
+} {
+  const normalizedPhone = normalizeIndianPhone(params.phone);
+  const clientIp = params.clientIp ?? "127.0.0.1";
+
+  enforceRateLimit({
+    endpoint: "otp",
+    clientIp,
+    actorId: normalizedPhone
+  });
+
+  const otpCode = String(crypto.randomInt(100_000, 1_000_000));
+  otpChallenges.set(normalizedPhone, {
+    codeDigest: hashSensitiveIdentifier(otpCode, normalizedPhone),
+    expiresAtMs: Date.now() + 5 * 60_000,
+    attemptsRemaining: 5,
+    used: false
+  });
+
+  writeAuditEvent({
+    actorId: "anonymous",
+    action: "OTP_REQUESTED",
+    resourceType: "auth_otp",
+    resourceId: hashSensitiveIdentifier(normalizedPhone).slice(0, 12),
+    outcome: "allow",
+    reasonCode: "CHALLENGE_ISSUED"
+  });
+
+  const maskedPhone = `+91 ••••••${normalizedPhone.slice(-4)}`;
+  return {
+    normalizedPhone,
+    maskedPhone,
+    otpCode,
+    expiresInSeconds: 300
+  };
+}
+
+export function verifyPhoneOtp(params: {
+  phone: string;
+  otp: string;
+  clientIp?: string;
+  deviceLabel?: string;
+}): { session: ActiveSession; isNewUser: boolean } {
+  const normalizedPhone = normalizeIndianPhone(params.phone);
+  const clientIp = params.clientIp ?? "127.0.0.1";
+  const challenge = otpChallenges.get(normalizedPhone);
+
+  if (!challenge || challenge.used || challenge.expiresAtMs <= Date.now()) {
+    throw new SecurityError(
+      "INVALID_CREDENTIALS",
+      401,
+      "OTP is expired or invalid. Request a new code."
+    );
+  }
+
+  if (challenge.attemptsRemaining <= 0) {
+    throw new SecurityError(
+      "RATE_LIMIT_EXCEEDED",
+      429,
+      "Too many incorrect OTP attempts. Request a new code."
+    );
+  }
+
+  const expectedBuf = Buffer.from(challenge.codeDigest, "hex");
+  const actualBuf = Buffer.from(
+    hashSensitiveIdentifier(params.otp.trim(), normalizedPhone),
+    "hex"
+  );
+
+  if (
+    expectedBuf.length !== actualBuf.length ||
+    !crypto.timingSafeEqual(expectedBuf, actualBuf)
+  ) {
+    challenge.attemptsRemaining -= 1;
+    writeAuditEvent({
+      actorId: "anonymous",
+      action: "OTP_VERIFY_FAILED",
+      resourceType: "auth_otp",
+      resourceId: hashSensitiveIdentifier(normalizedPhone).slice(0, 12),
+      outcome: "deny",
+      reasonCode: "BAD_OTP",
+      severity: "medium"
+    });
+    throw new SecurityError("INVALID_CREDENTIALS", 401, "Invalid OTP code.");
+  }
+
+  challenge.used = true;
+
+  let userId = userIdByIdentifier.get(normalizedPhone);
+  let isNewUser = false;
+  let user = userId ? usersById.get(userId) : undefined;
+
+  if (!user) {
+    isNewUser = true;
+    userId = `usr-${crypto.randomUUID().slice(0, 12)}`;
+    user = {
+      userId,
+      identifier: normalizedPhone,
+      role: "farmer", // OTP onboarding only provisions standard farmer role
+      organizationId: null,
+      verified: true,
+      mfaEnabled: false,
+      mfaSecretDigest: null,
+      passwordHash: hashPasswordScrypt(generateSecureRandomToken(24)),
+      failedAttempts: 0,
+      throttledUntilMs: 0,
+      lastLoginIp: clientIp
+    };
+    usersById.set(userId, user);
+    userIdByIdentifier.set(normalizedPhone, userId);
+  } else if (requiresPrivilegedMfa(user.role)) {
+    throw new SecurityError(
+      "MFA_REQUIRED",
+      403,
+      "Privileged accounts must sign in with password and MFA."
+    );
+  }
+
+  user.verified = true;
+  user.lastLoginIp = clientIp;
+
+  const now = Date.now();
+  const session: ActiveSession = {
+    sessionId: generateSecureRandomToken(32),
+    userId: user.userId,
+    role: user.role,
+    organizationId: user.organizationId,
+    mfaVerified: false,
+    deviceLabel: params.deviceLabel ?? "Mobile OTP",
+    clientIp,
+    issuedAtMs: now,
+    lastReauthenticatedAtMs: now,
+    expiresAtMs: now + 8 * 3600_000,
+    revoked: false
+  };
+  sessionsById.set(session.sessionId, session);
+
+  writeAuditEvent({
+    actorId: user.userId,
+    organizationId: user.organizationId,
+    action: "OTP_LOGIN_SUCCESS",
+    resourceType: "session",
+    resourceId: session.sessionId,
+    outcome: "allow",
+    reasonCode: "OTP_VERIFIED"
+  });
+
+  return { session, isNewUser };
+}
+
 export function clearAuthStoreForTests(): void {
   usersById.clear();
   userIdByIdentifier.clear();
   sessionsById.clear();
   verificationTokens.clear();
   resetTokens.clear();
+  otpChallenges.clear();
 }

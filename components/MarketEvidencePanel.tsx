@@ -4,28 +4,52 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ANGRAU_2023_2024_SERIES,
   formatINR,
-  LanguageCode,
   runDecisionScience,
-  runWalkForwardBacktest,
   SIXTY_BAG_TEJA_FIXTURE,
   SYNTHETIC_TEST_SEASONS
 } from "@/domain";
 import type { MarketSnapshotRecord } from "@/lib/agmarknetAdapter";
+import { useApp } from "./AppContext";
+import {
+  AlertBanner,
+  Card,
+  FreshnessTag,
+  MetricCard,
+  PageHeader,
+  SkeletonBlock,
+  StatusBadge
+} from "./ui";
 
-interface MarketEvidencePanelProps {
-  lang: LanguageCode;
-}
+type RangeOption = "7d" | "30d" | "90d" | "1y" | "all";
 
-export function MarketEvidencePanel({ lang }: MarketEvidencePanelProps) {
+export function MarketEvidencePanel() {
+  const { lang } = useApp();
   const [snapshot, setSnapshot] = useState<MarketSnapshotRecord | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selectedMarket, setSelectedMarket] = useState("Guntur AMC");
+  const [selectedVariety, setSelectedVariety] = useState("all");
+  const [dateRange, setDateRange] = useState<RangeOption>("1y");
   const [useSyntheticSeasons, setUseSyntheticSeasons] = useState(false);
 
   useEffect(() => {
     fetch("/api/market")
       .then((r) => r.json())
-      .then((data: MarketSnapshotRecord) => setSnapshot(data))
-      .catch(() => undefined);
+      .then((data: MarketSnapshotRecord) => {
+        setSnapshot(data);
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
   }, []);
+
+  const filteredSeries = useMemo(() => {
+    if (dateRange === "7d" || dateRange === "30d") {
+      return ANGRAU_2023_2024_SERIES.slice(-2);
+    }
+    if (dateRange === "90d") {
+      return ANGRAU_2023_2024_SERIES.slice(-4);
+    }
+    return ANGRAU_2023_2024_SERIES;
+  }, [dateRange]);
 
   const decisionResult = useMemo(
     () =>
@@ -43,108 +67,207 @@ export function MarketEvidencePanel({ lang }: MarketEvidencePanelProps) {
     [useSyntheticSeasons]
   );
 
-  const backtestRows = useMemo(
-    () =>
-      useSyntheticSeasons
-        ? runWalkForwardBacktest({
-            input: SIXTY_BAG_TEJA_FIXTURE,
-            orderedSeasons: SYNTHETIC_TEST_SEASONS,
-            marketCriteria: {
-              market: "Guntur",
-              commodity: "Red Chilli (Dry)",
-              variety: "Teja",
-              grade: "UNSPECIFIED"
-            },
-            seed: 20261228
-          })
-        : [],
-    [useSyntheticSeasons]
-  );
-
-  // Build SVG polyline points for Page 3 ANGRAU chart
-  const chartWidth = 640;
-  const chartHeight = 200;
+  // SVG chart
+  const chartW = 640;
+  const chartH = 200;
   const minVal = 12000;
   const maxVal = 23000;
   const toPoint = (idx: number, val: number) => {
-    const x = 35 + (idx / (ANGRAU_2023_2024_SERIES.length - 1)) * (chartWidth - 55);
-    const y =
-      chartHeight -
-      25 -
-      ((val - minVal) / (maxVal - minVal)) * (chartHeight - 45);
+    const denom = Math.max(1, filteredSeries.length - 1);
+    const x = 40 + (idx / denom) * (chartW - 60);
+    const y = chartH - 25 - ((val - minVal) / (maxVal - minVal)) * (chartH - 45);
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   };
-  const normalPoints = ANGRAU_2023_2024_SERIES.map((d, i) =>
-    toPoint(i, d.normalRsQtl)
-  ).join(" ");
-  const specialPoints = ANGRAU_2023_2024_SERIES.map((d, i) =>
-    toPoint(i, d.specialRsQtl)
-  ).join(" ");
+  const normalPoints = filteredSeries
+    .map((d, i) => toPoint(i, d.normalRsQtl))
+    .join(" ");
+  const specialPoints = filteredSeries
+    .map((d, i) => toPoint(i, d.specialRsQtl))
+    .join(" ");
+
+  const latestAngrau = filteredSeries[filteredSeries.length - 1];
 
   return (
     <div className="space-y-6">
-      {/* ANGRAU 2023-24 Reference Chart (Page 3) */}
-      <section className="rounded-xl border border-[#DCD7CC] bg-white p-4 shadow-sm sm:p-6">
-        <h2 className="text-lg font-bold text-[#113127]">
-          {lang === "te"
-            ? "గుంటూరు మిర్చి యార్డ్ (ANGRAU 2023–24 సూచిక)"
-            : "A Year at Guntur Mirchi Yard (ANGRAU June 2023 – May 2024)"}
-        </h2>
-        <p className="mt-1 text-xs text-[#55615C]">
-          &ldquo;Normal&rdquo; and &ldquo;Special&rdquo; are the report&apos;s groupings (Source [1], Table 5). Neither series identifies a specific farmer&apos;s Teja grade. In Feb–Apr 2024, Normal fell 21.8% while Special fell 1.6% (₹4,867/qtl spread in April).
-        </p>
+      <PageHeader
+        title={lang === "te" ? "మార్కెట్ ధరలు & ఆధారాలు" : "Market Prices Terminal"}
+        subtitle={
+          lang === "te"
+            ? "ధృవీకరించిన AGMARKNET డేటా & ANGRAU గుంటూరు సూచిక (రకాలు కలపకుండా)"
+            : "Variety-separated Guntur market intelligence, freshness indicators, and historical evidence gating."
+        }
+        action={
+          snapshot && (
+            <FreshnessTag
+              status={snapshot.status === "live_verified" ? "fresh" : "unavailable"}
+              label={
+                snapshot.status === "live_verified"
+                  ? `Live · ${snapshot.tradingDate}`
+                  : "Live AGMARKNET Unconfigured"
+              }
+            />
+          )
+        }
+      />
+
+      {/* Filters */}
+      <Card className="p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label className="block text-xs font-medium text-[var(--muted)]">
+            <span>Market Yard</span>
+            <select
+              value={selectedMarket}
+              onChange={(e) => setSelectedMarket(e.target.value)}
+              className="focus-ring mt-1 min-h-[42px] w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink)]"
+            >
+              <option value="Guntur AMC">Guntur AMC</option>
+              <option value="Tenali">Tenali</option>
+              <option value="Piduguralla">Piduguralla</option>
+            </select>
+          </label>
+
+          <label className="block text-xs font-medium text-[var(--muted)]">
+            <span>Variety / Grouping</span>
+            <select
+              value={selectedVariety}
+              onChange={(e) => setSelectedVariety(e.target.value)}
+              className="focus-ring mt-1 min-h-[42px] w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink)]"
+            >
+              <option value="all">Compare Normal vs Special (ANGRAU)</option>
+              <option value="normal">Normal (Grouped)</option>
+              <option value="special">Special (Grouped)</option>
+            </select>
+          </label>
+
+          <div className="text-xs font-medium text-[var(--muted)]">
+            <span>Date Range</span>
+            <div className="mt-1 grid grid-cols-5 gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-1">
+              {(["7d", "30d", "90d", "1y", "all"] as RangeOption[]).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setDateRange(r)}
+                  className={`focus-ring min-h-[34px] rounded text-xs font-semibold uppercase ${
+                    dateRange === r
+                      ? "bg-[var(--bg-surface)] text-[var(--ink)] shadow-xs"
+                      : "text-[var(--muted)]"
+                  }`}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      {/* Live Snapshot Status */}
+      {loading ? (
+        <SkeletonBlock className="h-28 w-full" />
+      ) : snapshot && snapshot.observations.length > 0 ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {snapshot.observations.slice(0, 3).map((o, idx) => (
+            <MetricCard
+              key={idx}
+              label={`${o.market} · ${o.variety} (${o.grade})`}
+              value={`${formatINR(o.modalPricePaise)}/qtl`}
+              sublabel={`Min ${formatINR(o.minPricePaise)} · Max ${formatINR(
+                o.maxPricePaise
+              )} · ${o.date}`}
+            />
+          ))}
+        </div>
+      ) : (
+        <AlertBanner
+          tone="warning"
+          title={
+            lang === "te"
+              ? "లైవ్ AGMARKNET ఫీడ్ అందుబాటులో లేదు"
+              : "Live AGMARKNET feed unavailable"
+          }
+        >
+          {snapshot?.licenseNote ??
+            "Configure DATA_GOV_IN_API_KEY on the server to pull verified daily mandi observations. MirchiIQ never shows synthetic quotes as live market prices."}
+        </AlertBanner>
+      )}
+
+      {/* ANGRAU Historical Series Chart */}
+      <Card className="p-5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--ink)]">
+              {selectedMarket} · ANGRAU 2023–24 Historical Modal Reference
+            </h2>
+            <p className="text-xs text-[var(--muted)]">
+              Source: ANGRAU Chilli Outlook Table 5. &ldquo;Normal&rdquo; and &ldquo;Special&rdquo; are report groupings; neither identifies an individual Teja lot.
+            </p>
+          </div>
+          {latestAngrau && (
+            <div className="flex gap-2">
+              <StatusBadge
+                tone="neutral"
+                label={`Special: ₹${latestAngrau.specialRsQtl.toLocaleString("en-IN")}/qtl`}
+              />
+              <StatusBadge
+                tone="neutral"
+                label={`Normal: ₹${latestAngrau.normalRsQtl.toLocaleString("en-IN")}/qtl`}
+              />
+            </div>
+          )}
+        </div>
 
         <div className="mt-4 overflow-x-auto">
           <svg
-            viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+            viewBox={`0 0 ${chartW} ${chartH}`}
             className="h-52 w-full min-w-[460px]"
             role="img"
-            aria-label="ANGRAU 2023-24 Guntur Normal vs Special monthly modal prices"
+            aria-label="ANGRAU Guntur modal price series"
           >
             {[12000, 15000, 18000, 21000].map((v) => {
               const y =
-                chartHeight -
-                25 -
-                ((v - minVal) / (maxVal - minVal)) * (chartHeight - 45);
+                chartH - 25 - ((v - minVal) / (maxVal - minVal)) * (chartH - 45);
               return (
                 <g key={v}>
                   <line
-                    x1={35}
+                    x1={40}
                     y1={y}
-                    x2={chartWidth - 20}
+                    x2={chartW - 20}
                     y2={y}
-                    stroke="#E7E2D8"
+                    stroke="var(--border)"
                     strokeDasharray="3 3"
                   />
-                  <text x={2} y={y + 4} fontSize="10" fill="#55615C">
-                    {v / 1000}k
+                  <text x={4} y={y + 4} fontSize="10" fill="var(--muted)">
+                    ₹{v / 1000}k
                   </text>
                 </g>
               );
             })}
-            <polyline
-              fill="none"
-              stroke="#B8332A"
-              strokeWidth="2.5"
-              points={normalPoints}
-            />
-            <polyline
-              fill="none"
-              stroke="#113127"
-              strokeWidth="2.5"
-              points={specialPoints}
-            />
-            {ANGRAU_2023_2024_SERIES.map((d, idx) => {
-              const x =
-                35 +
-                (idx / (ANGRAU_2023_2024_SERIES.length - 1)) * (chartWidth - 55);
+            {selectedVariety !== "special" && (
+              <polyline
+                fill="none"
+                stroke="var(--mirchi)"
+                strokeWidth="2.5"
+                points={normalPoints}
+              />
+            )}
+            {selectedVariety !== "normal" && (
+              <polyline
+                fill="none"
+                stroke="var(--forest)"
+                strokeWidth="2.5"
+                points={specialPoints}
+              />
+            )}
+            {filteredSeries.map((d, idx) => {
+              const denom = Math.max(1, filteredSeries.length - 1);
+              const x = 40 + (idx / denom) * (chartW - 60);
               return (
                 <text
                   key={d.month}
                   x={x - 10}
-                  y={chartHeight - 5}
+                  y={chartH - 5}
                   fontSize="9"
-                  fill="#55615C"
+                  fill="var(--muted)"
                 >
                   {d.month.slice(0, 3)}
                 </text>
@@ -153,162 +276,47 @@ export function MarketEvidencePanel({ lang }: MarketEvidencePanelProps) {
           </svg>
         </div>
 
-        <div className="mt-2 flex gap-4 text-xs font-semibold">
-          <span className="text-[#B8332A]">● Normal (₹/qtl)</span>
-          <span className="text-[#113127]">● Special (₹/qtl)</span>
-        </div>
-      </section>
-
-      {/* Auditable AGMARKNET Snapshot */}
-      <section className="rounded-xl border border-[#DCD7CC] bg-white p-4 shadow-sm sm:p-6">
-        <h2 className="text-lg font-bold text-[#113127]">
-          Auditable Market Snapshot (Data.gov.in / AGMARKNET)
-        </h2>
-        {snapshot && (
-          <div className="mt-3 space-y-3 text-xs sm:text-sm">
-            <div className="rounded-lg border border-[#DCD7CC] bg-[#FAF8F4] p-3">
-              <div>
-                <strong>Status:</strong> {snapshot.status} •{" "}
-                <strong>Trading Date:</strong> {snapshot.tradingDate} •{" "}
-                <strong>Snapshot:</strong> {snapshot.snapshotVersion}
-              </div>
-              <div className="mt-1 text-xs text-[#55615C]">
-                {snapshot.licenseNote} • Checksum: {snapshot.fileChecksum.slice(0, 16)} • Quarantined rows:{" "}
-                {snapshot.quarantinedCount}
-              </div>
-            </div>
-
-            {snapshot.observations.length === 0 ? (
-              <div
-                role="alert"
-                className="rounded-lg border border-[#D9822B] bg-[#FFF8EC] p-3 text-xs font-medium text-[#7A4408]"
-              >
-                Live AGMARKNET quotes are currently unavailable (no server API key configured). MirchiIQ refuses to display synthetic prices as live Guntur market quotes.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-xs sm:text-sm">
-                <thead>
-                  <tr className="bg-[#113127] text-white">
-                    <th className="px-3 py-2">Market</th>
-                    <th className="px-3 py-2">Variety</th>
-                    <th className="px-3 py-2">Grade</th>
-                    <th className="px-3 py-2">Min</th>
-                    <th className="px-3 py-2">Modal</th>
-                    <th className="px-3 py-2">Max</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {snapshot.observations.map((o, idx) => (
-                    <tr key={idx} className="border-b border-[#E7E2D8]">
-                      <td className="px-3 py-2">{o.market}</td>
-                      <td className="px-3 py-2">{o.variety}</td>
-                      <td className="px-3 py-2">{o.grade}</td>
-                      <td className="px-3 py-2">{formatINR(o.minPricePaise)}</td>
-                      <td className="px-3 py-2 font-bold">
-                        {formatINR(o.modalPricePaise)}
-                      </td>
-                      <td className="px-3 py-2">{formatINR(o.maxPricePaise)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              </div>
-            )}
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
+          <div className="flex gap-4 font-semibold">
+            <span className="text-[var(--mirchi)]">● Normal (Grouped)</span>
+            <span className="text-[var(--forest)]">● Special (Grouped)</span>
           </div>
-        )}
-      </section>
+          <span>Arrivals peak Feb 2024: 10,88,789 qtl (market activity, not grower count)</span>
+        </div>
+      </Card>
 
-      {/* Decision Science Evidence Gate & Simulation Explorer (Page 10) */}
-      <section className="rounded-xl border border-[#DCD7CC] bg-white p-4 shadow-sm sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Historical Evidence Gating */}
+      <Card className="p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold text-[#113127]">
-              Decision Science: Evidence Gate & Seeded Season Resampling
+            <h2 className="text-base font-semibold text-[var(--ink)]">
+              Decision Science Evidence Gate (Minimum 5 Matched Years)
             </h2>
-            <p className="text-xs text-[#55615C]">
-              Fewer than 5 matched years blocks published odds and shows deterministic arithmetic only.
+            <p className="text-xs text-[var(--muted)]">
+              Simulations stay locked off until 5+ matched variety-grade seasons are verified.
             </p>
           </div>
-
-          <label className="inline-flex items-center gap-2 rounded border border-[#C6C0B4] bg-[#FAF8F4] px-3 py-1.5 text-xs font-semibold">
+          <label className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-medium text-[var(--ink)]">
             <input
               type="checkbox"
               checked={useSyntheticSeasons}
               onChange={(e) => setUseSyntheticSeasons(e.target.checked)}
             />
-            Load 6-season synthetic test fixture (1,000 simulated paths)
+            <span>Preview 6-season synthetic fixture (1,000 paths)</span>
           </label>
         </div>
 
-        <div className="mt-4 rounded-lg border border-[#D4E2DC] bg-[#F1F6F3] p-4 text-sm">
-          <div className="font-bold text-[#113127]">
-            Evidence Status: {decisionResult.evidenceStatus} • Published Odds Allowed:{" "}
-            {decisionResult.publishedOddsAllowed ? "YES" : "NO (Deterministic Fallback)"}
-          </div>
-          <div className="mt-1 text-xs text-[#3F4A45]">
-            Matched Seasons: {decisionResult.matchedSeasonCount} • Unique Underlying Seasons:{" "}
-            {decisionResult.uniqueUnderlyingSeasons} • Simulated Paths:{" "}
-            {decisionResult.simulatedPathCount} • Seed: {decisionResult.seed}
-          </div>
-          <div className="mt-1 text-xs text-[#3F4A45]">
-            Ranking Rule: {decisionResult.rankingRuleSummary}
-          </div>
+        <div className="mt-4">
+          <StatusBadge
+            tone={decisionResult.publishedOddsAllowed ? "warning" : "neutral"}
+            label={
+              decisionResult.publishedOddsAllowed
+                ? `Synthetic Simulation Preview (${decisionResult.uniqueUnderlyingSeasons} seasons -> ${decisionResult.simulatedPathCount} paths)`
+                : "Deterministic Only (< 5 matched real seasons)"
+            }
+          />
         </div>
-
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs sm:text-sm">
-            <thead>
-              <tr className="bg-[#113127] text-white">
-                <th className="px-3 py-2">Rank</th>
-                <th className="px-3 py-2">Sold Now / Stored</th>
-                <th className="px-3 py-2">Median Proceeds</th>
-                <th className="px-3 py-2">Worst Observed</th>
-                <th className="px-3 py-2">Transactions</th>
-                <th className="px-3 py-2">Feasible</th>
-              </tr>
-            </thead>
-            <tbody>
-              {decisionResult.rankedSplits.slice(0, 6).map((row, idx) => (
-                <tr key={row.soldNowBags} className="border-b border-[#E7E2D8]">
-                  <td className="px-3 py-2 font-semibold">#{idx + 1}</td>
-                  <td className="px-3 py-2">
-                    {row.soldNowBags} sold / {row.retainedBags} stored
-                  </td>
-                  <td className="px-3 py-2 font-bold">
-                    {formatINR(row.medianTotalProceedsPaise)}
-                  </td>
-                  <td className="px-3 py-2">{formatINR(row.worstTotalProceedsPaise)}</td>
-                  <td className="px-3 py-2">{row.transactionCount}</td>
-                  <td className="px-3 py-2">
-                    {row.feasibleUnderLimit
-                      ? "Yes"
-                      : `No (Shortfall ${formatINR(row.maxShortfallPaise)})`}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {backtestRows.length > 0 && (
-          <div className="mt-4 border-t border-[#E7E2D8] pt-4">
-            <h3 className="text-sm font-bold text-[#113127]">
-              Walk-Forward Backtest (Synthetic Test Fixture)
-            </h3>
-            <div className="mt-2 space-y-1 text-xs">
-              {backtestRows.map((b) => (
-                <div key={b.heldOutSeason}>
-                  Held-out {b.heldOutSeason}: chose {b.chosenSoldNowBags} bags →{" "}
-                  <strong>{formatINR(b.chosenProceedsPaise)}</strong> vs Sell-All{" "}
-                  {formatINR(b.sellAllProceedsPaise)} (
-                  {formatINR(b.gainVsSellAllPaise, { showSign: true })})
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </section>
+      </Card>
     </div>
   );
 }

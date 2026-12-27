@@ -1,39 +1,40 @@
 "use client";
 
 import { useState } from "react";
-import { LanguageCode } from "@/domain";
 import { BILINGUAL_PRIVACY_NOTICE } from "@/security/privacy";
+import { useApp } from "./AppContext";
+import { AlertBanner, Button, Card, PageHeader, StatusBadge } from "./ui";
 
-interface PrivacyConsentPanelProps {
-  lang: LanguageCode;
-}
-
-export function PrivacyConsentPanel({ lang }: PrivacyConsentPanelProps) {
+export function PrivacyConsentPanel() {
+  const { lang } = useApp();
   const notice = lang === "te" ? BILINGUAL_PRIVACY_NOTICE.te : BILINGUAL_PRIVACY_NOTICE.en;
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [consentGranted, setConsentGranted] = useState(false);
 
   return (
     <div className="space-y-6">
-      <section className="rounded-xl border border-[#DCD7CC] bg-white p-4 shadow-sm sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-xl font-bold text-[#113127]">{notice.title}</h1>
-          <span className="rounded-full bg-[#F1F6F3] px-3 py-1 text-xs font-semibold text-[#113127]">
-            Version {BILINGUAL_PRIVACY_NOTICE.version}
-          </span>
-        </div>
+      <PageHeader
+        title={notice.title}
+        subtitle="India Digital Personal Data Protection (DPDP) Principles"
+        action={
+          <StatusBadge
+            tone="neutral"
+            label={`Version ${BILINGUAL_PRIVACY_NOTICE.version}`}
+          />
+        }
+      />
 
-        <p className="mt-3 text-sm text-[#1A1F1C]">{notice.summary}</p>
+      <Card className="p-5 sm:p-6">
+        <p className="text-sm leading-relaxed text-[var(--ink)]">{notice.summary}</p>
 
-        <ul className="mt-4 space-y-2 rounded-lg border border-[#D4E2DC] bg-[#F1F6F3] p-4 text-sm text-[#113127]">
+        <ul className="mt-4 space-y-2 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-4 text-sm text-[var(--ink)]">
           {notice.rights.map((r, i) => (
             <li key={i}>• {r}</li>
           ))}
         </ul>
 
         <div className="mt-5 flex flex-wrap gap-3">
-          <button
-            type="button"
+          <Button
             onClick={() => {
               setConsentGranted((v) => !v);
               setStatusMessage(
@@ -46,7 +47,6 @@ export function PrivacyConsentPanel({ lang }: PrivacyConsentPanelProps) {
                   : "Consent withdrawn."
               );
             }}
-            className="focus-ring rounded-lg bg-[#113127] px-4 py-2 text-xs font-semibold text-white"
           >
             {consentGranted
               ? lang === "te"
@@ -55,10 +55,10 @@ export function PrivacyConsentPanel({ lang }: PrivacyConsentPanelProps) {
               : lang === "te"
               ? "నియంత్రిత అనుమతి ఇవ్వు"
               : "Grant Scoped Consent"}
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="danger"
             onClick={() => {
               if (typeof sessionStorage !== "undefined") sessionStorage.clear();
               setStatusMessage(
@@ -67,20 +67,17 @@ export function PrivacyConsentPanel({ lang }: PrivacyConsentPanelProps) {
                   : "Local guest session data cleared from this device."
               );
             }}
-            className="focus-ring rounded-lg border border-[#B8332A] bg-white px-4 py-2 text-xs font-semibold text-[#B8332A]"
           >
-            {lang === "te"
-              ? "పరికర డేటా తొలగించు"
-              : "Purge Local Device Data"}
-          </button>
+            {lang === "te" ? "పరికర డేటా తొలగించు" : "Purge Local Device Data"}
+          </Button>
         </div>
 
         {statusMessage && (
-          <p className="mt-3 rounded bg-[#FAF8F4] px-3 py-2 text-xs font-medium text-[#113127]">
-            {statusMessage}
-          </p>
+          <div className="mt-4">
+            <AlertBanner tone="info">{statusMessage}</AlertBanner>
+          </div>
         )}
-      </section>
+      </Card>
     </div>
   );
 }

@@ -1,17 +1,32 @@
 import type { Metadata, Viewport } from "next";
+import { Inter, Noto_Sans_Telugu } from "next/font/google";
+import { AppProvider } from "@/components/AppContext";
 import "./globals.css";
 
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap"
+});
+
+const notoTelugu = Noto_Sans_Telugu({
+  subsets: ["telugu"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-telugu",
+  display: "swap"
+});
+
 export const metadata: Metadata = {
-  title: "MirchiIQ — Telugu-First Guntur Chilli Decision Tool",
+  title: "MirchiIQ — Every Bag Matters",
   description:
-    "Deadline-aware sell-vs-store calculator, wet-basis drying log, warehouse credit timing check, and buyer QR passport for Guntur chilli growers.",
+    "Agricultural decision intelligence for Guntur chilli growers, cold-storage operators, and FPOs. Telugu-first sell-vs-store arithmetic, drying monitor, and digital lot passports.",
   manifest: "/manifest.json"
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#113127"
+  themeColor: "#164A38"
 };
 
 export default function RootLayout({
@@ -20,9 +35,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="te">
-      <body className="min-h-screen bg-[#FAF8F4] text-[#1A1F1C] antialiased">
-        {children}
+    <html lang="te" className={`${inter.variable} ${notoTelugu.variable}`}>
+      <body className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink)]">
+        <AppProvider>{children}</AppProvider>
       </body>
     </html>
   );

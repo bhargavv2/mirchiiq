@@ -3,13 +3,26 @@ import { LanguageCode } from "@/domain";
 export interface CopyBundle {
   appName: string;
   tagline: string;
+  navOverview: string;
+  navHarvest: string;
+  navMarket: string;
+  navDrying: string;
+  navSellOrStore: string;
+  navPassports: string;
+  navFacilities: string;
+  navNotifications: string;
+  navSettings: string;
+  navHelp: string;
+  navOperator: string;
+  navLogin: string;
   navCalculator: string;
   navDemo: string;
-  navDrying: string;
   navEvidence: string;
   privateNotice: string;
   clearSessionBtn: string;
   largeTextLabel: string;
+  themeLight: string;
+  themeDark: string;
   step1Title: string;
   step1Prompt: string;
   step2Title: string;
@@ -43,25 +56,42 @@ export interface CopyBundle {
   breakEvenTitle: string;
   sharePreviewTitle: string;
   demoBanner: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  startPlanning: string;
+  tryDemo: string;
 }
 
 export const COPY: Record<LanguageCode, CopyBundle> = {
   te: {
     appName: "MirchiIQ",
-    tagline: "గుంటూరు మిర్చి రైతుల కోసం తెలుగు-మొదటి నిర్ణయ సహాయకం",
-    navCalculator: "లెక్క (హోమ్)",
+    tagline: "ప్రతి బస్తా విలువైనదే.",
+    navOverview: "సారాంశం",
+    navHarvest: "నా పంట",
+    navMarket: "మార్కెట్ ధరలు",
+    navDrying: "కళ్ళం పర్యవేక్షణ",
+    navSellOrStore: "అమ్మాలా / నిల్వ చేయాలా",
+    navPassports: "లాట్ పాస్‌పోర్ట్‌లు",
+    navFacilities: "కోల్డ్ స్టోరేజీలు",
+    navNotifications: "హెచ్చరికలు",
+    navSettings: "సెట్టింగ్‌లు",
+    navHelp: "సహాయం & మద్దతు",
+    navOperator: "స్టోరేజ్ ఆపరేటర్",
+    navLogin: "సైన్ ఇన్",
+    navCalculator: "అమ్మకం / నిల్వ",
     navDemo: "60 బస్తాల డెమో",
-    navDrying: "కళ్ళం & QR పాస్‌పోర్ట్",
-    navEvidence: "మార్కెట్ ఆధారాలు",
+    navEvidence: "మార్కెట్ ధరలు",
     privateNotice:
-      "అతిథి మోడ్: మీ డబ్బు వివరాలు ఫోన్ మెమరీలో మాత్రమే ఉంటాయి. షేర్ చేసిన ఫోన్‌లో వాడిన తర్వాత క్లియర్ చేయండి.",
+      "అతిథి మోడ్: మీ డబ్బు వివరాలు ఈ పరికరంలో మాత్రమే ఉంటాయి. షేర్ చేసిన ఫోన్‌లో వాడిన తర్వాత క్లియర్ చేయండి.",
     clearSessionBtn: "ఇన్‌పుట్‌లు క్లియర్ చేయి",
     largeTextLabel: "పెద్ద అక్షరాలు",
-    step1Title: "01 కొనుగోలు ధర నమోదు చేయండి",
+    themeLight: "లైట్",
+    themeDark: "డార్క్",
+    step1Title: "కొనుగోలు ధర",
     step1Prompt: "మీ దగ్గర ఎన్ని బస్తాలు ఉన్నాయి?",
-    step2Title: "02 గడువు తేదీ మరియు ఖర్చులు",
+    step2Title: "గడువు & ఖర్చులు",
     step2Prompt: "మీకు ఏ తేదీ నాటికి ఎంత డబ్బు కావాలి?",
-    step3Title: "03 పోలిక మరియు బ్రేక్-ఈవెన్ ధర",
+    step3Title: "ఫలితం & బ్రేక్-ఈవెన్",
     bagsLabel: "మొత్తం బస్తాలు",
     netKgPerBagLabel: "ఒక్కో బస్తా నికర బరువు (కిలోలు)",
     varietyLabel: "రకం (ఉదా. తేజ)",
@@ -92,24 +122,42 @@ export const COPY: Record<LanguageCode, CopyBundle> = {
     breakEvenTitle: "నిల్వ ఉంచిన బస్తాలకు కావాల్సిన కనీస ధర",
     sharePreviewTitle: "షేర్ చేసే ముందు సందేశం పరిశీలించండి",
     demoBanner:
-      "ప్రయోగాత్మక డెమో (Synthetic Fixture): పేజీ 7–8 లోని 60 బస్తాల తేజ ఉదాహరణ. అసలు అమ్మకానికి మీ స్వంత ధరలు, ఛార్జీలు నమోదు చేయండి."
+      "ప్రయోగాత్మక డెమో (Synthetic Fixture): 60 బస్తాల తేజ ఉదాహరణ. అసలు అమ్మకానికి మీ స్వంత ధరలు, ఛార్జీలు నమోదు చేయండి.",
+    heroTitle: "మీ ప్రతి మిర్చి బస్తాకు సరైన విలువ.",
+    heroSubtitle:
+      "మార్కెట్ ధరలను అర్థం చేసుకోండి, పంటను వర్షం నుండి కాపాడుకోండి, మరియు మీ నగదు గడువుల ప్రకారం అమ్మాలా నిల్వ చేయాలా అనేది ఒకే చోట నిర్ణయించుకోండి.",
+    startPlanning: "లెక్క ప్రారంభించండి",
+    tryDemo: "డెమో చూడండి"
   },
   en: {
     appName: "MirchiIQ",
-    tagline: "Telugu-first sell-vs-store & drying decision tool for Guntur chilli growers",
-    navCalculator: "Calculator",
+    tagline: "Every bag matters.",
+    navOverview: "Overview",
+    navHarvest: "My Harvest",
+    navMarket: "Market Prices",
+    navDrying: "Drying Monitor",
+    navSellOrStore: "Sell or Store",
+    navPassports: "Lot Passports",
+    navFacilities: "Storage Facilities",
+    navNotifications: "Notifications",
+    navSettings: "Settings",
+    navHelp: "Help & Support",
+    navOperator: "Storage Ops",
+    navLogin: "Sign In",
+    navCalculator: "Sell or Store",
     navDemo: "60-Bag Demo",
-    navDrying: "Drying & QR Passport",
-    navEvidence: "Market Evidence",
+    navEvidence: "Market Prices",
     privateNotice:
       "Guest mode is memory-only. Clear financial entries when finished on a shared phone.",
     clearSessionBtn: "Clear Inputs",
     largeTextLabel: "Large Text",
-    step1Title: "01 Capture the offer",
+    themeLight: "Light",
+    themeDark: "Dark",
+    step1Title: "Offer Details",
     step1Prompt: "How many bags do you have?",
-    step2Title: "02 Confirm deadline & charges",
+    step2Title: "Deadline & Charges",
     step2Prompt: "How much cash is needed and by when?",
-    step3Title: "03 Compare and explain",
+    step3Title: "Strategy & Break-Even",
     bagsLabel: "Total Bags",
     netKgPerBagLabel: "Net Weight per Bag (kg)",
     varietyLabel: "Variety (e.g., Teja)",
@@ -140,6 +188,11 @@ export const COPY: Record<LanguageCode, CopyBundle> = {
     breakEvenTitle: "Minimum Future Price Required for Retained Bags",
     sharePreviewTitle: "Preview Exact Message Before Sharing",
     demoBanner:
-      "Synthetic Demo Fixture: 60-bag Teja worked case from pages 7–8. Replace every fee and date with your own terms in live use."
+      "Interactive Demo (Synthetic Fixture): 60-bag Teja worked case. Replace every fee and date with your own terms in live use.",
+    heroTitle: "Make every bag of chilli count.",
+    heroSubtitle:
+      "Understand market prices, protect your harvest and make informed selling and storage decisions — all in one place.",
+    startPlanning: "Start Planning",
+    tryDemo: "Try Interactive Demo"
   }
 };
