@@ -7,7 +7,7 @@ import {
   useEffect,
   useState
 } from "react";
-import { csrfFetch } from "@/lib/csrfFetch";
+import { csrfFetch, fetchSessionShared, setCachedCsrfToken } from "@/lib/csrfFetch";
 import type { LanguageCode } from "@/domain";
 import type { UserRole } from "@/security/authentication";
 
@@ -112,12 +112,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const refreshSession = useCallback(async () => {
     try {
-      const res = await fetch("/api/auth/session", { cache: "no-store" });
-      if (!res.ok) {
+      const data = await fetchSessionShared(true);
+      if (data.authenticated) {
+        setCachedCsrfToken(data.csrfToken ?? null);
+        setSession({
+          authenticated: true,
+          userId: data.userId ?? null,
+          displayNameEn: data.displayNameEn ?? data.userId ?? null,
+          displayNameTe: data.displayNameTe ?? data.userId ?? null,
+          regionLabel: data.regionLabel ?? null,
+          defaultPassportToken: data.defaultPassportToken ?? null,
+          primaryLotId: data.primaryLotId ?? null,
+          role: (data.role as UserRole) ?? "farmer",
+          organizationId: data.organizationId ?? null,
+          csrfToken: data.csrfToken ?? null
+        });
+      } else {
+        setCachedCsrfToken(null);
         setSession(DEFAULT_SESSION);
-        return;
       }
-      const data = await res.json();
+    } catch {
+      setCachedCsrfToken(null);
+      setSession(DEFAULT_SESSION);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetchSessionShared(false).then((data) => {
+      if (!active) return;
       if (data.authenticated) {
         setSession({
           authenticated: true,
@@ -127,27 +150,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           regionLabel: data.regionLabel ?? null,
           defaultPassportToken: data.defaultPassportToken ?? null,
           primaryLotId: data.primaryLotId ?? null,
-          role: data.role ?? "farmer",
+          role: (data.role as UserRole) ?? "farmer",
           organizationId: data.organizationId ?? null,
           csrfToken: data.csrfToken ?? null
         });
       } else {
         setSession(DEFAULT_SESSION);
       }
-    } catch {
-      setSession(DEFAULT_SESSION);
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    refreshSession();
-  }, [refreshSession]);
 
   const signOut = useCallback(async (allDevices = false) => {
     await csrfFetch(`/api/auth/logout${allDevices ? "?all=true" : ""}`, {
       method: "POST"
     }).catch(() => undefined);
+    setCachedCsrfToken(null);
     setSession(DEFAULT_SESSION);
   }, []);
 

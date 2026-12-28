@@ -15,11 +15,9 @@ function hasConfiguredProdSecrets(): boolean {
 }
 
 /**
- * Ensures production HMAC signing and AES-256-GCM master keys are loaded consistently
- * across all serverless Lambda instances on AWS Amplify Gen 3 / Next.js.
- *
- * Reads persistent random keys from PostgreSQL (`mirchiiq_runtime_keys`) using either
- * `DATABASE_URL` or the native Amplify Gen 3 IAM Postgres Relay (`AMPLIFY_DATABASE_HOST`).
+ * Loads persistent HMAC signing & AES-256-GCM master keys from PostgreSQL in
+ * a single atomic CTE query (`INSERT ... ON CONFLICT DO NOTHING` + `SELECT`),
+ * eliminating sequential cold-start DB round-trips across Amplify Lambdas.
  */
 export async function ensureProductionSecretsLoaded(): Promise<void> {
   if (process.env.NODE_ENV !== "production" || hasConfiguredProdSecrets()) {
@@ -37,27 +35,42 @@ export async function ensureProductionSecretsLoaded(): Promise<void> {
   loadPromise = (async () => {
     try {
       const pool = getSharedMirchiPgPool();
-      await pool.query(`
-        CREATE TABLE IF NOT EXISTS mirchiiq_runtime_keys (
-          key_name TEXT PRIMARY KEY,
-          key_value TEXT NOT NULL,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        )
-      `);
-
       const defaultSigning = crypto.randomBytes(48).toString("hex");
       const defaultDataKey = crypto.randomBytes(32).toString("hex");
 
-      await pool.query(
-        `INSERT INTO mirchiiq_runtime_keys (key_name, key_value)
-         VALUES ('signing_secret', $1), ('data_key_hex', $2)
-         ON CONFLICT (key_name) DO NOTHING`,
-        [defaultSigning, defaultDataKey]
-      );
+      const runSingleRoundTrip = () =>
+        pool.query<{ key_name: string; key_value: string }>(
+          `WITH ins AS (
+             INSERT INTO mirchiiq_runtime_keys (key_name, key_value)
+             VALUES ('signing_secret', $1), ('data_key_hex', $2)
+             ON CONFLICT (key_name) DO NOTHING
+           )
+           SELECT key_name, key_value
+           FROM mirchiiq_runtime_keys
+           WHERE key_name IN ('signing_secret', 'data_key_hex')`,
+          [defaultSigning, defaultDataKey]
+        );
 
-      const res = await pool.query<{ key_name: string; key_value: string }>(
-        `SELECT key_name, key_value FROM mirchiiq_runtime_keys WHERE key_name IN ('signing_secret', 'data_key_hex')`
-      );
+      let res;
+      try {
+        res = await runSingleRoundTrip();
+      } catch (err) {
+        const pgCode =
+          typeof err === "object" && err && "code" in err
+            ? String((err as { code?: unknown }).code)
+            : "";
+        if (pgCode !== "42P01") {
+          throw err;
+        }
+        await pool.query(`
+          CREATE TABLE IF NOT EXISTS mirchiiq_runtime_keys (
+            key_name TEXT PRIMARY KEY,
+            key_value TEXT NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+          )
+        `);
+        res = await runSingleRoundTrip();
+      }
 
       for (const row of res.rows) {
         if (row.key_name === "signing_secret" && !process.env.MIRCHIIQ_SIGNING_SECRET) {

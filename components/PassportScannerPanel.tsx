@@ -75,6 +75,8 @@ export function PassportScannerPanel() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
+  const dossierCacheRef = useRef<Map<string, ScannedPassportResponse>>(new Map());
+  const lookupAbortRef = useRef<AbortController | null>(null);
 
   const stopCamera = useCallback(() => {
     if (rafRef.current !== null) {
@@ -98,13 +100,26 @@ export function PassportScannerPanel() {
     }
     setTokenInput(cleanToken);
     setLookupError(null);
+
+    const cacheKey = cleanToken.toUpperCase();
+    const cached = dossierCacheRef.current.get(cacheKey);
+    if (cached) {
+      setScanned(cached);
+      return;
+    }
+
+    lookupAbortRef.current?.abort();
+    const controller = new AbortController();
+    lookupAbortRef.current = controller;
+
     setLoadingLookup(true);
     try {
       const res = await fetch(
         `/api/passports/${encodeURIComponent(cleanToken)}`,
-        { cache: "no-store" }
+        { cache: "no-store", signal: controller.signal }
       );
       const json = (await res.json()) as ScannedPassportResponse;
+      if (controller.signal.aborted) return;
       if (!res.ok) {
         setScanned(null);
         setLookupError(
@@ -112,18 +127,24 @@ export function PassportScannerPanel() {
         );
         return;
       }
+      dossierCacheRef.current.set(cacheKey, json);
       setScanned(json);
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") return;
       setLookupError("Network error while loading passport record.");
     } finally {
-      setLoadingLookup(false);
+      if (!controller.signal.aborted) {
+        setLoadingLookup(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    // Generate scannable QR PNG codes for every test farmer dossier
     let cancelled = false;
-    Promise.all(
+    const dossierCache = dossierCacheRef.current;
+
+    // Parallelize QR rendering, initial dossier load, and background dossier pre-fetching
+    const qrTask = Promise.all(
       SANDBOX_FARMER_DOSSIERS.map(async (d) => {
         const payloadUrl =
           typeof window !== "undefined"
@@ -141,21 +162,44 @@ export function PassportScannerPanel() {
       }
     });
 
-    // Auto-load initial farmer record asynchronously without synchronous setState in effect
-    fetch("/api/passports/MIRCHI-RAJU-TEJA-01", { cache: "no-store" })
+    const initialLoadTask = fetch("/api/passports/MIRCHI-RAJU-TEJA-01", {
+      cache: "no-store"
+    })
       .then((res) => (res.ok ? (res.json() as Promise<ScannedPassportResponse>) : null))
       .then((json) => {
         if (!cancelled && json) {
+          dossierCache.set("MIRCHI-RAJU-TEJA-01", json);
           setScanned(json);
         }
       })
       .catch(() => undefined);
 
+    const prefetchTask = Promise.all(
+      SANDBOX_FARMER_DOSSIERS.filter((d) => d.passportToken !== "MIRCHI-RAJU-TEJA-01").map(
+        (d) =>
+          fetch(`/api/passports/${encodeURIComponent(d.passportToken)}`, {
+            cache: "no-store"
+          })
+            .then((res) =>
+              res.ok ? (res.json() as Promise<ScannedPassportResponse>) : null
+            )
+            .then((json) => {
+              if (json) {
+                dossierCache.set(d.passportToken.toUpperCase(), json);
+              }
+            })
+            .catch(() => undefined)
+      )
+    );
+
+    void Promise.all([qrTask, initialLoadTask, prefetchTask]);
+
     return () => {
       cancelled = true;
+      lookupAbortRef.current?.abort();
       stopCamera();
     };
-  }, [lookupPassport, stopCamera]);
+  }, [stopCamera]);
 
   async function startCameraScanner() {
     setCameraError(null);

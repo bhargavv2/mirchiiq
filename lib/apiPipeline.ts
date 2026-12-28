@@ -118,7 +118,17 @@ export async function runApiPipeline<TSchema extends z.ZodTypeAny>(params: {
 }): Promise<NextResponse> {
   try {
     validateHTTPMethod(params.request, params.allowedMethods);
-    const actor = await resolveActorContext(params.request);
+
+    // Run schema/payload buffering concurrently with cold-start secret hydration & actor resolution
+    const [actor, parsedBody] = await Promise.all([
+      resolveActorContext(params.request),
+      (async (): Promise<unknown> => {
+        if (!params.schema) return undefined;
+        validateContentType(params.request, "application/json");
+        const raw = await validateRequestSize(params.request, params.maxBytes ?? 128 * 1024);
+        return validateRequestSchema(params.schema, raw);
+      })()
+    ]);
 
     await enforceDistributedRateLimit({
       endpoint: params.rateLimitEndpoint,
@@ -140,13 +150,6 @@ export async function runApiPipeline<TSchema extends z.ZodTypeAny>(params: {
 
     if (params.requireAuth) {
       requireAuthentication(actor.session);
-    }
-
-    let parsedBody: unknown = undefined;
-    if (params.schema) {
-      validateContentType(params.request, "application/json");
-      const raw = await validateRequestSize(params.request, params.maxBytes ?? 128 * 1024);
-      parsedBody = validateRequestSchema(params.schema, raw);
     }
 
     const res = await params.handler({

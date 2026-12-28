@@ -21,13 +21,24 @@ function parseSimpleCsv(csvText: string): Array<Record<string, string>> {
   return rows;
 }
 
+const processedCsvCache = new Map<string, Array<Record<string, string>> | null>();
+
 function tryReadProcessedCsv(filename: string): Array<Record<string, string>> | null {
+  if (processedCsvCache.has(filename)) {
+    return processedCsvCache.get(filename) ?? null;
+  }
   try {
     const full = path.join(process.cwd(), "datasets", "processed", filename);
-    if (!fs.existsSync(full)) return null;
+    if (!fs.existsSync(full)) {
+      processedCsvCache.set(filename, null);
+      return null;
+    }
     const raw = fs.readFileSync(full, "utf8");
-    return parseSimpleCsv(raw);
+    const parsed = parseSimpleCsv(raw);
+    processedCsvCache.set(filename, parsed);
+    return parsed;
   } catch {
+    processedCsvCache.set(filename, null);
     return null;
   }
 }

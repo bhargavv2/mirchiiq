@@ -2,8 +2,8 @@
 // Page 12 & 14 rule: Cache public shell separately from private data.
 // NEVER cache authenticated API responses (/api/*) or buyer QR passport pages (/p/*).
 
-const SHELL_CACHE = "mirchiiq-shell-v1";
-const PUBLIC_ASSETS = ["/", "/demo", "/manifest.json"];
+const SHELL_CACHE = "mirchiiq-shell-v2";
+const PUBLIC_ASSETS = ["/", "/demo", "/scan", "/manifest.json"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

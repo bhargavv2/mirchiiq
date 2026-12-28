@@ -38,6 +38,13 @@ const nextConfig: NextConfig = {
         headers: commonSecurityHeaders
       },
       {
+        source: "/((?!_next/static|_next/image|api|p/).*)",
+        headers: [
+          ...commonSecurityHeaders,
+          { key: "Cache-Control", value: "public, max-age=0, must-revalidate" }
+        ]
+      },
+      {
         source: "/p/:path*",
         headers: [
           ...commonSecurityHeaders,
