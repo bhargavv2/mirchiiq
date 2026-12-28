@@ -93,8 +93,8 @@ export function LandingPage() {
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink)]">
       {/* Restrained sticky editorial header */}
       <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg-canvas)]/92 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-3 sm:px-8">
-          <Link href="/" className="focus-ring rounded-[8px]">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-2 px-3 py-3 sm:gap-4 sm:px-8">
+          <Link href="/" className="focus-ring shrink-0 rounded-[8px]">
             <BrandLogo />
           </Link>
 
@@ -113,21 +113,21 @@ export function LandingPage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setLang(lang === "te" ? "en" : "te")}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--ink)] hover:bg-[var(--bg-subtle)] focus-ring"
+              className="inline-flex min-h-[38px] items-center gap-1 rounded-[8px] border border-[var(--border)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--ink)] hover:bg-[var(--bg-subtle)] focus-ring sm:gap-1.5 sm:px-3"
             >
               <Languages className="h-3.5 w-3.5 text-[var(--mirchi)]" />
-              <span>{lang === "te" ? "English" : "తెలుగు"}</span>
+              <span>{lang === "te" ? "EN" : "తెలుగు"}</span>
             </button>
 
             <button
               type="button"
               onClick={toggleTheme}
               aria-label="Toggle theme"
-              className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-[8px] border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-subtle)] focus-ring"
+              className="inline-flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[8px] border border-[var(--border)] bg-[var(--bg-surface)] text-[var(--ink)] hover:bg-[var(--bg-subtle)] focus-ring"
             >
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -139,8 +139,13 @@ export function LandingPage() {
             </Link>
 
             <Link href="/sell-or-store">
-              <Button variant="primary" size="sm">
-                <span>{lang === "te" ? "ప్రారంభించండి" : "Get Started"}</span>
+              <Button variant="primary" size="sm" className="px-2.5 sm:px-3.5">
+                <span className="hidden sm:inline">
+                  {lang === "te" ? "ప్రారంభించండి" : "Get Started"}
+                </span>
+                <span className="sm:hidden">
+                  {lang === "te" ? "ప్రారంభం" : "Start"}
+                </span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Button>
             </Link>

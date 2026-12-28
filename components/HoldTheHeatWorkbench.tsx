@@ -43,10 +43,10 @@ import {
 } from "./ui";
 
 const MOBILE_STEPS = [
-  { id: 0, en: "Lot & Offer", te: "లాట్ & ధర" },
-  { id: 1, en: "Dues & Cash", te: "అవసరాలు" },
-  { id: 2, en: "Storage Terms", te: "స్టోరేజ్" },
-  { id: 3, en: "Result", te: "నిర్ణయం" }
+  { id: 0, en: "1. Offer", te: "1. ధర" },
+  { id: 1, en: "2. Dues", te: "2. నగదు" },
+  { id: 2, en: "3. Store", te: "3. నిల్వ" },
+  { id: 3, en: "4. Plan", te: "4. ఫలం" }
 ];
 
 export function HoldTheHeatWorkbench({
@@ -363,13 +363,13 @@ export function HoldTheHeatWorkbench({
       </div>
 
       {/* Mobile Progressive Step Indicator */}
-      <div className="no-print flex items-center justify-between gap-1 overflow-x-auto rounded-[10px] border border-[var(--border)] bg-[var(--bg-surface)] p-1.5 lg:hidden">
+      <div className="no-print grid grid-cols-4 gap-1 rounded-[10px] border border-[var(--border)] bg-[var(--bg-surface)] p-1 lg:hidden">
         {MOBILE_STEPS.map((st) => (
           <button
             key={st.id}
             type="button"
             onClick={() => setMobileStep(st.id)}
-            className={`min-h-[38px] flex-1 whitespace-nowrap rounded-[8px] px-2.5 text-xs font-medium transition-colors ${
+            className={`min-h-[38px] rounded-[8px] px-1 text-[11px] font-medium transition-colors ${
               mobileStep === st.id
                 ? "bg-[var(--forest)] text-[#FAF8F3]"
                 : "text-[var(--muted)] hover:bg-[var(--bg-subtle)]"
@@ -396,7 +396,7 @@ export function HoldTheHeatWorkbench({
             </div>
 
             <div className="mt-4 space-y-4">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <QuantitySelector
                   label={lang === "te" ? "మొత్తం బస్తాలు" : "Available bags"}
                   value={bagCount}

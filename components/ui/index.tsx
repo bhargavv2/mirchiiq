@@ -426,7 +426,7 @@ export function QuantitySelector({
           onChange={(e) =>
             onChange(Math.min(max, Math.max(min, Number(e.target.value) || min)))
           }
-          className="w-full bg-transparent px-2 text-center text-base font-semibold tabular-nums text-[var(--ink)] outline-none"
+          className="min-w-0 flex-1 bg-transparent px-1 text-center text-base font-semibold tabular-nums text-[var(--ink)] outline-none"
         />
         <span className="hidden pr-2 text-xs text-[var(--muted)] sm:inline">
           {unitLabel}
