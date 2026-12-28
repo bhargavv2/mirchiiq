@@ -156,15 +156,19 @@ export async function runApiPipeline<TSchema extends z.ZodTypeAny>(params: {
     return res;
   } catch (err) {
     const safe = sanitizeErrorResponse(err);
-    writeAuditEvent({
-      actorId: "api-pipeline",
-      action: `API_${params.request.method}_REJECTED`,
-      resourceType: "http_endpoint",
-      resourceId: new URL(params.request.url).pathname,
-      outcome: "deny",
-      reasonCode: safe.body.code,
-      severity: safe.status === 403 || safe.status === 401 ? "medium" : "low"
-    });
+    try {
+      writeAuditEvent({
+        actorId: "api-pipeline",
+        action: `API_${params.request.method}_REJECTED`,
+        resourceType: "http_endpoint",
+        resourceId: new URL(params.request.url).pathname,
+        outcome: "deny",
+        reasonCode: safe.body.code,
+        severity: safe.status === 403 || safe.status === 401 ? "medium" : "low"
+      });
+    } catch {
+      // Avoid masking the original error if runtime signing secrets are unprovisioned
+    }
     return NextResponse.json(safe.body, { status: safe.status });
   }
 }

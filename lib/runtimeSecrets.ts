@@ -3,6 +3,7 @@ import { Pool } from "pg";
 
 let secretsPool: Pool | null = null;
 let loadPromise: Promise<void> | null = null;
+let loggedDiagOnce = false;
 
 function hasConfiguredProdSecrets(): boolean {
   const signing = process.env.MIRCHIIQ_SIGNING_SECRET;
@@ -15,24 +16,39 @@ function hasConfiguredProdSecrets(): boolean {
   );
 }
 
+function resolveDatabaseUrl(): string | null {
+  return (
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.POSTGRESQL_URL ||
+    process.env.AMPLIFY_DATABASE_URL ||
+    null
+  );
+}
+
 /**
  * Ensures production HMAC signing and AES-256-GCM master keys are loaded consistently
  * across all serverless Lambda instances on AWS Amplify Gen 3 / Next.js.
- *
- * Precedence:
- * 1. Explicit `MIRCHIIQ_SIGNING_SECRET` + `MIRCHIIQ_DATA_KEY_HEX` env vars (if provided).
- * 2. Persistent `mirchiiq_runtime_keys` table in the provisioned PostgreSQL database
- *    (populated by migration `20261228010700_runtime_keys_and_app_state.sql`).
- * 3. In non-production (`dev`/`test`), returns cleanly so local helpers behave deterministically.
  */
 export async function ensureProductionSecretsLoaded(): Promise<void> {
   if (process.env.NODE_ENV !== "production" || hasConfiguredProdSecrets()) {
     return;
   }
 
-  const connStr = process.env.DATABASE_URL;
+  const connStr = resolveDatabaseUrl();
   if (!connStr) {
-    // Allow security/encryption.ts to fail closed cleanly when neither env nor DB exists.
+    if (!loggedDiagOnce) {
+      loggedDiagOnce = true;
+      const matchingKeyNames = Object.keys(process.env).filter((k) =>
+        /DB|PG|POSTGRES|AMPLIFY|MIRCHIIQ|SECRET|KEY/i.test(k)
+      );
+      console.warn(
+        JSON.stringify({
+          msg: "ensureProductionSecretsLoaded: no DB URL or signing env found",
+          matchingEnvKeyNames: matchingKeyNames
+        })
+      );
+    }
     return;
   }
 
@@ -53,7 +69,6 @@ export async function ensureProductionSecretsLoaded(): Promise<void> {
         });
       }
 
-      // Ensure table & rows exist in case code boots against a fresh schema
       await secretsPool.query(`
         CREATE TABLE IF NOT EXISTS mirchiiq_runtime_keys (
           key_name TEXT PRIMARY KEY,
@@ -84,6 +99,18 @@ export async function ensureProductionSecretsLoaded(): Promise<void> {
           process.env.MIRCHIIQ_DATA_KEY_HEX = row.key_value;
         }
       }
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          msg: "ensureProductionSecretsLoaded query failed",
+          errorName: err instanceof Error ? err.name : "UnknownError",
+          errorCode:
+            typeof err === "object" && err && "code" in err
+              ? String((err as { code?: unknown }).code)
+              : undefined
+        })
+      );
+      throw err;
     } finally {
       if (!hasConfiguredProdSecrets()) {
         loadPromise = null;

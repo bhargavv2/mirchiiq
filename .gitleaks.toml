@@ -1,0 +1,10 @@
+title = "MirchiIQ Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow public non-secret sandbox test farmer QR codes in MirchiIQ"
+regexes = [
+  '''MIRCHI-(RAJU|LAKSHMI|VENKAT|SRINIVAS)-[A-Z0-9-]+'''
+]
