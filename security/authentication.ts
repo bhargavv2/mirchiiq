@@ -661,13 +661,14 @@ export function verifyPhoneOtp(params: {
   let user = userId ? usersById.get(userId) : undefined;
 
   if (!user) {
-    isNewUser = true;
-    userId = `usr-${crypto.randomUUID().slice(0, 12)}`;
+    const sandboxMatch = SANDBOX_TEST_ACCOUNTS.find((a) => a.phone === normalizedPhone);
+    isNewUser = !sandboxMatch;
+    userId = sandboxMatch?.userId ?? `usr-${crypto.randomUUID().slice(0, 12)}`;
     user = {
       userId,
       identifier: normalizedPhone,
-      role: "farmer", // OTP onboarding only provisions standard farmer role
-      organizationId: null,
+      role: sandboxMatch?.role ?? "farmer", // OTP onboarding only provisions standard farmer role
+      organizationId: sandboxMatch?.organizationId ?? null,
       verified: true,
       mfaEnabled: false,
       mfaSecretDigest: null,
