@@ -12,6 +12,7 @@ import {
   SIXTY_BAG_INVENTORY_FIXTURE,
   StockEventRequest
 } from "@/domain";
+import { isPostgresConfigured } from "./amplifyDbConnector";
 import { sha256Hex } from "./authAndSecurity";
 import {
   commitStockEventPg,
@@ -52,7 +53,7 @@ export interface AuditLogEntry {
 export type StorePersistenceMode = "postgresql_rls" | "isolated_dev_memory";
 
 export function getPersistenceMode(): StorePersistenceMode {
-  return process.env.DATABASE_URL ? "postgresql_rls" : "isolated_dev_memory";
+  return isPostgresConfigured() ? "postgresql_rls" : "isolated_dev_memory";
 }
 
 function isDemoSeedEnabled(): boolean {

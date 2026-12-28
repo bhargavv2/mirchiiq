@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { Pool, PoolClient } from "pg";
+import { getSharedMirchiPgPool } from "./amplifyDbConnector";
 import {
   applyStockEvent,
   IdempotencyRecord,
@@ -10,24 +11,8 @@ import {
 } from "@/domain";
 import { sha256Hex } from "./authAndSecurity";
 
-let pool: Pool | null = null;
-
 function getPgPool(): Pool {
-  if (!pool) {
-    const connStr = process.env.DATABASE_URL;
-    if (!connStr) {
-      throw new Error("DATABASE_URL is not configured.");
-    }
-    pool = new Pool({
-      connectionString: connStr,
-      max: 10,
-      ssl:
-        connStr.includes("localhost") || connStr.includes("127.0.0.1")
-          ? false
-          : { rejectUnauthorized: true }
-    });
-  }
-  return pool;
+  return getSharedMirchiPgPool();
 }
 
 /**
