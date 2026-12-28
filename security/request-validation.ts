@@ -4,7 +4,8 @@ import { SecurityError } from "./security-errors";
 
 export const ALLOWED_EXTERNAL_HOSTS = new Set([
   "api.data.gov.in",
-  "api.open-meteo.com"
+  "api.open-meteo.com",
+  "api.frankfurter.app"
 ]);
 
 export function validateHTTPMethod(

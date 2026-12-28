@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -8,6 +8,7 @@ import {
   CloudRain,
   Plus,
   QrCode,
+  RefreshCw,
   Scale,
   Warehouse
 } from "lucide-react";
@@ -29,6 +30,8 @@ interface MarketApiPayload {
   isFallbackStale?: boolean;
   sourceUrl?: string;
   observations?: MarketObservation[];
+  officialHistoricalObservations?: MarketObservation[];
+  fxUsdInr?: { rate: number; date: string; source: string } | null;
 }
 
 export function DashboardView() {
@@ -36,21 +39,55 @@ export function DashboardView() {
   const [market, setMarket] = useState<MarketApiPayload | null>(null);
   const [weather, setWeather] = useState<WeatherAdvisoryResult | null>(null);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+
+  const loadFeeds = useCallback(async () => {
+    setSyncing(true);
+    try {
+      const [w, m] = await Promise.all([
+        fetch("/api/weather?locationId=LOC-GNT-01&yardCoverMinutes=30&refresh=true", {
+          cache: "no-store"
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+        fetch("/api/market?refresh=true", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null)
+      ]);
+      setWeather(w);
+      setMarket(m);
+    } finally {
+      setLoading(false);
+      setSyncing(false);
+    }
+  }, []);
 
   useEffect(() => {
+    let cancelled = false;
     Promise.all([
-      fetch("/api/weather?yardCoverMinutes=30")
+      fetch("/api/weather?locationId=LOC-GNT-01&yardCoverMinutes=30", {
+        cache: "no-store"
+      })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
-      fetch("/api/market")
+      fetch("/api/market", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null)
     ]).then(([w, m]) => {
+      if (cancelled) return;
       setWeather(w);
       setMarket(m);
       setLoading(false);
     });
-  }, []);
+
+    const interval = window.setInterval(() => {
+      void loadFeeds();
+    }, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [loadFeeds]);
 
   const decision = useMemo(() => calculateHoldTheHeat(SIXTY_BAG_TEJA_FIXTURE), []);
   const drying = useMemo(() => evaluateDryingSeries(DEMO_DRYING_SERIES_FIXTURE), []);
@@ -68,7 +105,12 @@ export function DashboardView() {
 
   const sellNow = decision.smallestFeasibleBags ?? 60;
   const storeCount = 60 - sellNow;
-  const primaryObs = market?.observations?.[0] ?? null;
+  const livePrimary = market?.observations?.[0] ?? null;
+  const officialPrimary =
+    market?.officialHistoricalObservations?.[
+      (market.officialHistoricalObservations?.length ?? 1) - 1
+    ] ?? null;
+  const displayObs = livePrimary ?? officialPrimary;
 
   const weatherUnavailable = !weather || weather.status !== "available";
   const weatherHighRisk = Boolean(weather?.status === "available" && weather.alertRecommended);
@@ -79,7 +121,7 @@ export function DashboardView() {
       <div className="flex flex-col gap-4 border-b border-[var(--border)] pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--mirchi)]">
-            {lang === "te" ? "గుంటూరు మార్కెట్ · పంట అవలోకనం" : "OVERVIEW · GUNTUR"}
+            {lang === "te" ? "గుంటూరు మార్కెట్ · పంట అవలోకనం" : "OVERVIEW · GUNTUR LIVE"}
           </p>
           <h1 className="app-h1 mt-1.5 font-normal text-[var(--ink)]">
             {lang === "te"
@@ -100,6 +142,15 @@ export function DashboardView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void loadFeeds()}
+            disabled={syncing}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+            <span>{syncing ? "Syncing..." : "Sync Live Data"}</span>
+          </Button>
           <Link href="/harvest">
             <Button variant="primary" size="md">
               <Plus className="h-4 w-4" />
@@ -136,25 +187,29 @@ export function DashboardView() {
 
           <div className="pr-4 lg:border-l lg:border-[var(--border)] lg:pl-4">
             <p className="text-xs font-medium text-[var(--muted)]">
-              {lang === "te" ? "ఆరబెట్టుతున్న బ్యాచ్‌లు" : "Active drying batches"}
+              {lang === "te" ? "గుంటూరు లైవ్ వాతావరణం" : "Guntur live yard weather"}
             </p>
             <p className="mt-2 text-3xl font-semibold tabular-nums text-[var(--ink)] sm:text-4xl">
-              1 <span className="text-base font-normal text-[var(--muted)]">tray</span>
+              {weather?.currentConditions
+                ? `${weather.currentConditions.temperatureC}°C`
+                : "—"}
             </p>
             <p className="mt-1 text-xs text-[var(--muted)]">
-              Est. {drying.estimatedMoisturePct ?? "—"}% wet-basis moisture
+              {weather?.currentConditions
+                ? `RH ${weather.currentConditions.relativeHumidityPct}% · Tray est. ${drying.estimatedMoisturePct ?? "—"}%`
+                : `Tray est. ${drying.estimatedMoisturePct ?? "—"}%`}
             </p>
           </div>
 
           <div className="border-l border-[var(--border)] pl-4">
             <p className="text-xs font-medium text-[var(--muted)]">
-              {lang === "te" ? "కోల్డ్ స్టోరేజ్ నిల్వ" : "Lots in cold storage"}
+              {lang === "te" ? "కోల్డ్ స్టోరేజ్ సిఫార్సు" : "Recommended storage"}
             </p>
             <p className="mt-2 text-3xl font-semibold tabular-nums text-[var(--ink)] sm:text-4xl">
-              0 <span className="text-base font-normal text-[var(--muted)]">bags</span>
+              {storeCount} <span className="text-base font-normal text-[var(--muted)]">bags</span>
             </p>
             <p className="mt-1 text-xs text-[var(--muted)]">
-              {storeCount} bags recommended to store
+              Sell {sellNow} bags to cover urgent dues
             </p>
           </div>
         </div>
@@ -162,7 +217,7 @@ export function DashboardView() {
 
       {/* Balanced 2-Column Workspace */}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        {/* Urgent / Priority Actions (Right on desktop, prominent first block on mobile) */}
+        {/* Priority Actions */}
         <aside className="space-y-4 lg:order-2 lg:col-span-4">
           <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
             {lang === "te" ? "తక్షణ చర్యలు" : "Priority Actions"}
@@ -188,8 +243,8 @@ export function DashboardView() {
                         ? "వాతావరణ సమాచారం అందుబాటులో లేదు"
                         : "Weather Forecast Unavailable"
                       : lang === "te"
-                        ? "కల్లం వాతావరణ స్థితి"
-                        : "Kallam Weather Watch"
+                        ? "కల్లం వాతావరణ స్థితి (Live Open-Meteo)"
+                        : "Kallam Weather Watch (Live)"
                 }
               >
                 <p className="mt-0.5 text-xs">
@@ -302,41 +357,7 @@ export function DashboardView() {
           <div>
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-[var(--ink)]">
-                {lang === "te" ? "నా పంట లాట్లు" : "My Harvest Inventory"}
-              </h2>
-              <Link
-                href="/harvest"
-                className="text-xs font-medium text-[var(--forest)] hover:underline"
-              >
-                View all lots →
-              </Link>
-            </div>
-            <Card className="mt-3 p-5">
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-[var(--ink)]">Demo Lot #01</span>
-                    <StatusBadge tone="neutral" label="Demo Benchmark" />
-                    <StatusBadge tone="warning" label="Ready for Sale Split" />
-                  </div>
-                  <p className="mt-1 text-xs text-[var(--muted)]">
-                    Teja S17 (With Stalk) · 60 bags · 24.0 quintals net · Tray est.{" "}
-                    {drying.estimatedMoisturePct}%
-                  </p>
-                </div>
-                <Link href="/sell-or-store">
-                  <Button size="sm" variant="primary">
-                    Plan Split
-                  </Button>
-                </Link>
-              </div>
-            </Card>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-[var(--ink)]">
-                {lang === "te" ? "గుంటూరు మార్కెట్ సారాంశం" : "Guntur Market Overview"}
+                {lang === "te" ? "గుంటూరు మార్కెట్ & మారకం" : "Guntur Market & FX Parity"}
               </h2>
               <Link
                 href="/market"
@@ -349,32 +370,38 @@ export function DashboardView() {
             <Card className="mt-3 p-5">
               {loading ? (
                 <SkeletonBlock lines={2} />
-              ) : primaryObs ? (
+              ) : displayObs ? (
                 <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-semibold text-[var(--ink)]">
-                        {primaryObs.market} — {primaryObs.variety} ({primaryObs.grade})
+                        {displayObs.market} — {displayObs.variety} ({displayObs.grade})
                       </span>
-                      {market?.isFallbackStale && (
-                        <StatusBadge tone="warning" label="Stale / Demo Reference" />
+                      {!livePrimary && (
+                        <StatusBadge tone="warning" label="Official CSV Reference" />
+                      )}
+                      {market?.fxUsdInr && (
+                        <StatusBadge
+                          tone="info"
+                          label={`USD/INR ₹${market.fxUsdInr.rate.toFixed(2)}`}
+                        />
                       )}
                     </div>
                     <p className="mt-1 text-2xl font-semibold tabular-nums text-[var(--ink)]">
-                      {formatINR(primaryObs.modalPricePaise)}{" "}
+                      {formatINR(displayObs.modalPricePaise)}{" "}
                       <span className="text-xs font-normal text-[var(--muted)]">
-                        / {primaryObs.unit} modal
+                        / {displayObs.unit} modal
                       </span>
                     </p>
                     <p className="mt-1 text-xs text-[var(--muted)]">
-                      Range: {formatINR(primaryObs.minPricePaise)} –{" "}
-                      {formatINR(primaryObs.maxPricePaise)}
+                      Range: {formatINR(displayObs.minPricePaise)} –{" "}
+                      {formatINR(displayObs.maxPricePaise)}
                     </p>
                   </div>
                   <FreshnessTag
-                    source={primaryObs.source}
-                    timestampLabel={primaryObs.date}
-                    stale={Boolean(market?.isFallbackStale)}
+                    source={displayObs.source}
+                    timestampLabel={displayObs.date}
+                    stale={!livePrimary}
                   />
                 </div>
               ) : (
@@ -391,7 +418,7 @@ export function DashboardView() {
           <p className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
             <CloudRain className="h-3.5 w-3.5 shrink-0" />
             <span>
-              Weather advisories never turn green when forecast data is expired or missing.
+              Continuous 60-second live sync active for Guntur Open-Meteo conditions and market parity.
             </span>
           </p>
         </div>

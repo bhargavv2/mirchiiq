@@ -199,8 +199,28 @@ export interface WeatherForecastPoint {
   hourIst: string;
   precipitationMm: number;
   rainProbabilityPct: number;
+  temperatureC?: number | null;
+  relativeHumidityPct?: number | null;
+  windSpeedKmh?: number | null;
   modelUpdatedUtc: string;
   expiresAtUtc: string;
+}
+
+export interface WeatherCurrentConditions {
+  temperatureC: number;
+  relativeHumidityPct: number;
+  windSpeedKmh: number;
+  precipitationMm: number;
+  observedIst: string;
+}
+
+export interface ChilliLocationHub {
+  locationId: string;
+  district: string;
+  mandalOrMarket: string;
+  lat: number;
+  lon: number;
+  regionType: string;
 }
 
 export interface WeatherAdvisoryResult {
@@ -215,6 +235,21 @@ export interface WeatherAdvisoryResult {
   modelUpdatedIst: string | null;
   points: WeatherForecastPoint[];
   advisoryNote: string;
+  locationLabel?: string;
+  coordinates?: { lat: number; lon: number };
+  currentConditions?: WeatherCurrentConditions | null;
+  availableLocations?: ChilliLocationHub[];
+  fetchedAtUtc?: string;
+}
+
+export interface ChilliVarietySpec {
+  varietyId: string;
+  canonicalName: string;
+  teluguName: string;
+  marketAlias: string;
+  typicalUse: string;
+  source: string;
+  verificationStatus: string;
 }
 
 export interface MarketObservation {

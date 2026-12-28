@@ -1,16 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CloudDrizzle,
   CloudRain,
   Droplets,
   Gauge,
+  MapPin,
+  RefreshCw,
   Scale,
   ShieldAlert,
   Sun,
-  Umbrella
+  Thermometer,
+  Umbrella,
+  Wind
 } from "lucide-react";
 import {
   DEMO_DRYING_SERIES_FIXTURE,
@@ -43,7 +47,7 @@ function WeatherGlyph({
 }) {
   if (unavailable) {
     return (
-      <svg viewBox="0 0 48 48" fill="none" className="h-11 w-11" aria-hidden="true">
+      <svg viewBox="0 0 48 48" fill="none" className="h-11 w-11 shrink-0" aria-hidden="true">
         <circle cx="24" cy="24" r="18" stroke="var(--warning)" strokeWidth="1.5" strokeDasharray="3 3" />
         <path d="M24 16V26" stroke="var(--warning)" strokeWidth="2" strokeLinecap="round" />
         <circle cx="24" cy="31.5" r="1.5" fill="var(--warning)" />
@@ -52,7 +56,7 @@ function WeatherGlyph({
   }
   if ((rainPct ?? 0) >= 40) {
     return (
-      <svg viewBox="0 0 48 48" fill="none" className="h-11 w-11" aria-hidden="true">
+      <svg viewBox="0 0 48 48" fill="none" className="h-11 w-11 shrink-0" aria-hidden="true">
         <path
           d="M15 28H33C36.3 28 39 25.3 39 22C39 18.9 36.7 16.4 33.7 16C32.4 11.9 28.5 9 24 9C18.5 9 14 13.5 14 19C11.2 19.6 9 22 9 24.8C9 26.7 11.6 28 15 28Z"
           stroke="var(--mirchi)"
@@ -64,7 +68,7 @@ function WeatherGlyph({
     );
   }
   return (
-    <svg viewBox="0 0 48 48" fill="none" className="h-11 w-11" aria-hidden="true">
+    <svg viewBox="0 0 48 48" fill="none" className="h-11 w-11 shrink-0" aria-hidden="true">
       <circle cx="24" cy="24" r="8" stroke="var(--forest)" strokeWidth="1.75" fill="var(--warning-soft)" />
       <path
         d="M24 8V12M24 36V40M8 24H12M36 24H40M12.7 12.7L15.5 15.5M32.5 32.5L35.3 35.3M35.3 12.7L32.5 15.5M15.5 32.5L12.7 35.3"
@@ -80,7 +84,11 @@ export function KallamGuardPanel() {
   const { lang, session } = useApp();
   const [weather, setWeather] = useState<WeatherAdvisoryResult | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [locationId, setLocationId] = useState("LOC-GNT-01");
   const [yardCoverMinutes, setYardCoverMinutes] = useState(30);
+  const [autoSync, setAutoSync] = useState(true);
+
   const [readings, setReadings] = useState<DryingReading[]>(
     DEMO_DRYING_SERIES_FIXTURE.readings
   );
@@ -94,18 +102,53 @@ export function KallamGuardPanel() {
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
+  const syncWeatherNow = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const res = await fetch(
+        `/api/weather?locationId=${encodeURIComponent(locationId)}&yardCoverMinutes=${yardCoverMinutes}&refresh=true`,
+        { cache: "no-store" }
+      );
+      const data = res.ok ? ((await res.json()) as WeatherAdvisoryResult) : null;
+      setWeather(data);
+    } catch {
+      setWeather(null);
+    } finally {
+      setWeatherLoading(false);
+      setRefreshing(false);
+    }
+  }, [locationId, yardCoverMinutes]);
+
   useEffect(() => {
-    fetch(`/api/weather?yardCoverMinutes=${yardCoverMinutes}`)
-      .then((r) => (r.ok ? r.json() : null))
+    let cancelled = false;
+    fetch(
+      `/api/weather?locationId=${encodeURIComponent(locationId)}&yardCoverMinutes=${yardCoverMinutes}`,
+      { cache: "no-store" }
+    )
+      .then((res) => (res.ok ? (res.json() as Promise<WeatherAdvisoryResult>) : null))
       .then((data) => {
+        if (cancelled) return;
         setWeather(data);
         setWeatherLoading(false);
       })
       .catch(() => {
+        if (cancelled) return;
         setWeather(null);
         setWeatherLoading(false);
       });
-  }, [yardCoverMinutes]);
+    return () => {
+      cancelled = true;
+    };
+  }, [locationId, yardCoverMinutes]);
+
+  // Continuous live auto-sync every 60 seconds
+  useEffect(() => {
+    if (!autoSync) return undefined;
+    const id = window.setInterval(() => {
+      void syncWeatherNow();
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, [autoSync, syncWeatherNow]);
 
   const seriesResult = useMemo(
     () =>
@@ -188,25 +231,75 @@ export function KallamGuardPanel() {
   return (
     <div className="space-y-7">
       <PageHeader
-        eyebrow="DRYING MONITOR · KALLAMGUARD"
+        eyebrow="DRYING MONITOR · LIVE OPEN-METEO SYNC"
         title={lang === "te" ? "ఆరబెట్టుట పర్యవేక్షణ (Drying Monitor)" : "Drying Monitor"}
         subtitle={
           lang === "te"
-            ? "ప్రతిరోజూ ట్రే బరువు, మీటర్ తేమ కొలత మరియు 24 గంటల వర్ష సూచనను ట్రాక్ చేయండి."
-            : "Track tray weights, verified meter readings, and upcoming 24-hour Guntur rain risk without unsafe assumptions."
+            ? "మీ మిర్చి యార్డ్ ఉష్ణోగ్రత, తేమ శాతం, గాలి వేగం మరియు 24 గంటల వర్ష సూచనను నిరంతరం ట్రాక్ చేయండి."
+            : "Live Open-Meteo telemetry (temperature, humidity, wind, and rain risk) synced continuously across Andhra, Telangana & Karnataka chilli belts."
         }
         action={
-          coveredActive ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAutoSync((v) => !v)}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink)]"
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  autoSync ? "animate-pulse bg-[var(--leaf)]" : "bg-[var(--muted)]"
+                }`}
+              />
+              <span>{autoSync ? "Live Sync: 60s" : "Auto-Sync Paused"}</span>
+            </button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void syncWeatherNow()}
+              disabled={refreshing}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+              <span>{refreshing ? "Syncing..." : "Sync Now"}</span>
+            </Button>
+          </div>
+        }
+      />
+
+      {/* Location Selector & Yard Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--bg-surface)] px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <MapPin className="h-4 w-4 text-[var(--mirchi)]" />
+          <label className="text-xs font-medium text-[var(--muted)]" htmlFor="hub-select">
+            Chilli Hub:
+          </label>
+          <select
+            id="hub-select"
+            value={locationId}
+            onChange={(e) => setLocationId(e.target.value)}
+            className="min-h-[36px] rounded-[8px] border border-[var(--border)] bg-[var(--bg-canvas)] px-2.5 text-xs font-semibold text-[var(--ink)]"
+          >
+            {(weather?.availableLocations ?? [
+              { locationId: "LOC-GNT-01", mandalOrMarket: "Guntur Mirchi Yard (AMC)", district: "Guntur" }
+            ]).map((loc) => (
+              <option key={loc.locationId} value={loc.locationId}>
+                {loc.mandalOrMarket} ({loc.district})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {coveredActive ? (
             <StatusBadge tone="info" label="Yard Marked Covered" />
           ) : weatherUnavailable ? (
             <StatusBadge tone="warning" label="Forecast Unavailable — Uncertain" />
           ) : highRisk ? (
             <StatusBadge tone="danger" label="Rain Risk — Prepare Cover" />
           ) : (
-            <StatusBadge tone="neutral" label="Active Monitoring" />
-          )
-        }
-      />
+            <StatusBadge tone="info" label="Active Continuous Watch" />
+          )}
+        </div>
+      </div>
 
       {/* Main Weather Atmospheric Panel */}
       <Card
@@ -219,7 +312,7 @@ export function KallamGuardPanel() {
         }`}
       >
         {weatherLoading ? (
-          <SkeletonBlock lines={3} />
+          <SkeletonBlock lines={4} />
         ) : (
           <>
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -229,21 +322,22 @@ export function KallamGuardPanel() {
                   unavailable={weatherUnavailable}
                 />
                 <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-semibold text-[var(--ink)]">
-                      {highRisk
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+                    {weather?.locationLabel ?? "Guntur Mirchi Yard (AMC)"}
+                  </p>
+                  <h2 className="mt-0.5 text-base font-semibold text-[var(--ink)]">
+                    {highRisk
+                      ? lang === "te"
+                        ? "వర్షం రావచ్చు — కప్పడానికి సిద్ధంగా ఉండండి."
+                        : "Rain is possible today. Prepare to cover your chillies."
+                      : weatherUnavailable
                         ? lang === "te"
-                          ? "వర్షం రావచ్చు — కప్పడానికి సిద్ధంగా ఉండండి."
-                          : "Rain is possible today. Prepare to cover your chillies."
-                        : weatherUnavailable
-                          ? lang === "te"
-                            ? "వాతావరణ సూచన అందుబాటులో లేదు — సురక్షితం అని భావించవద్దు."
-                            : "Weather forecast unavailable — never treat as guaranteed safe."
-                          : lang === "te"
-                            ? "కల్లం వాతావరణం నిఘాలో ఉంది."
-                            : "Drying window open; keep tarpaulins nearby."}
-                    </h2>
-                  </div>
+                          ? "వాతావరణ సూచన అందుబాటులో లేదు — సురక్షితం అని భావించవద్దు."
+                          : "Weather forecast unavailable — never treat as guaranteed safe."
+                        : lang === "te"
+                          ? "కల్లం వాతావరణం నిఘాలో ఉంది."
+                          : "Live drying conditions open; keep tarpaulins nearby."}
+                  </h2>
                   <p className="mt-1 text-sm text-[var(--muted)]">
                     {weather?.advisoryNote ??
                       "Live Open-Meteo response unavailable right now."}
@@ -274,19 +368,57 @@ export function KallamGuardPanel() {
               </div>
             </div>
 
+            {/* Real-time live weather microclimate metrics */}
+            {weather?.currentConditions && (
+              <div className="mt-5 grid grid-cols-2 gap-3 border-t border-[var(--border)] pt-4 sm:grid-cols-4">
+                <div className="rounded-[8px] border border-[var(--border)] bg-[var(--bg-canvas)] p-3">
+                  <p className="flex items-center gap-1.5 text-[11px] text-[var(--muted)]">
+                    <Thermometer className="h-3.5 w-3.5 text-[var(--mirchi)]" /> Live Temperature
+                  </p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums text-[var(--ink)]">
+                    {weather.currentConditions.temperatureC}°C
+                  </p>
+                </div>
+                <div className="rounded-[8px] border border-[var(--border)] bg-[var(--bg-canvas)] p-3">
+                  <p className="flex items-center gap-1.5 text-[11px] text-[var(--muted)]">
+                    <Droplets className="h-3.5 w-3.5 text-[var(--forest)]" /> Ambient Humidity
+                  </p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums text-[var(--ink)]">
+                    {weather.currentConditions.relativeHumidityPct}%
+                  </p>
+                </div>
+                <div className="rounded-[8px] border border-[var(--border)] bg-[var(--bg-canvas)] p-3">
+                  <p className="flex items-center gap-1.5 text-[11px] text-[var(--muted)]">
+                    <Wind className="h-3.5 w-3.5 text-[var(--forest)]" /> Yard Wind Speed
+                  </p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums text-[var(--ink)]">
+                    {weather.currentConditions.windSpeedKmh} km/h
+                  </p>
+                </div>
+                <div className="rounded-[8px] border border-[var(--border)] bg-[var(--bg-canvas)] p-3">
+                  <p className="flex items-center gap-1.5 text-[11px] text-[var(--muted)]">
+                    <CloudRain className="h-3.5 w-3.5 text-[var(--mirchi)]" /> Peak Rain Chance
+                  </p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums text-[var(--ink)]">
+                    {weather.maxRainProbabilityPct ?? 0}%
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* 24-hour horizontal weather timeline */}
             {weather && weather.points.length > 0 && (
               <div className="mt-5 border-t border-[var(--border)] pt-4">
                 <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
-                  Hourly Precipitation Outlook (IST)
+                  Next 24-Hour Yard Outlook (IST · Temp, Humidity & Rain Risk)
                 </p>
                 <div className="flex gap-2.5 overflow-x-auto pb-1">
-                  {weather.points.slice(0, 12).map((pt) => {
+                  {weather.points.slice(0, 16).map((pt) => {
                     const wet = pt.rainProbabilityPct >= 40 || pt.precipitationMm > 0.2;
                     return (
                       <div
                         key={pt.hourUtc}
-                        className={`min-w-[82px] shrink-0 rounded-[10px] border px-3 py-2.5 text-center ${
+                        className={`min-w-[88px] shrink-0 rounded-[10px] border px-2.5 py-2.5 text-center ${
                           wet
                             ? "border-[var(--mirchi)]/35 bg-[var(--mirchi-soft)]"
                             : "border-[var(--border)] bg-[var(--bg-surface)]"
@@ -303,10 +435,10 @@ export function KallamGuardPanel() {
                           )}
                         </div>
                         <p className="text-xs font-semibold tabular-nums text-[var(--ink)]">
-                          {pt.rainProbabilityPct}%
+                          {pt.temperatureC != null ? `${pt.temperatureC}°` : "—"} · {pt.rainProbabilityPct}%
                         </p>
                         <p className="text-[10px] tabular-nums text-[var(--muted)]">
-                          {pt.precipitationMm} mm
+                          RH {pt.relativeHumidityPct ?? "—"}% · {pt.precipitationMm}mm
                         </p>
                       </div>
                     );
@@ -418,7 +550,7 @@ export function KallamGuardPanel() {
                 Sample Net Weight & Moisture Curve
               </h3>
               <p className="text-xs text-[var(--muted)]">
-                Solid line = tray net weight (g) · Highlighted rings = verified meter readings
+                Solid line = tray net weight (g) · Highlighted dots = verified meter readings
               </p>
             </div>
             <Droplets className="h-4 w-4 text-[var(--forest)]" />
@@ -446,8 +578,8 @@ export function KallamGuardPanel() {
                     const x =
                       42 +
                       (i / Math.max(1, readings.length - 1)) * (540 - 42);
-                    const maxG = Math.max(...readings.map((x) => x.netGrams), 1000);
-                    const minG = Math.min(...readings.map((x) => x.netGrams), 250);
+                    const maxG = Math.max(...readings.map((item) => item.netGrams), 1000);
+                    const minG = Math.min(...readings.map((item) => item.netGrams), 250);
                     const y =
                       160 -
                       ((r.netGrams - minG) / Math.max(1, maxG - minG)) * 125;

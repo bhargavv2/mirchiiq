@@ -1,0 +1,33 @@
+name: Continuous Live Weather & Market Sync
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-world-data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch live weather, FX, and AGMARKNET datasets
+        env:
+          DATA_GOV_IN_API_KEY: ${{ secrets.DATA_GOV_IN_API_KEY }}
+        run: node scripts/refresh-live-datasets.mjs
+      - name: Commit verified snapshot if updated
+        run: |
+          if [ -n "$(git status --porcelain datasets/)" ]; then
+            git config user.name "mirchiiq-bot"
+            git config user.email "bot@mirchiiq.local"
+            git add datasets/
+            git commit -m "chore(data): continuous scheduled world weather and market sync"
+            git push
+          else
+            echo "No dataset changes to commit."
+          fi

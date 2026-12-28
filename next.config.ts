@@ -5,7 +5,7 @@ const CSP_DIRECTIVES = [
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
-  "connect-src 'self' https://api.data.gov.in https://api.open-meteo.com",
+  "connect-src 'self' https://api.data.gov.in https://api.open-meteo.com https://api.frankfurter.app",
   "font-src 'self' data:",
   "object-src 'none'",
   "base-uri 'self'",
