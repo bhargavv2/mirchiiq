@@ -13,7 +13,7 @@
 - `domain/` — Pure TypeScript calculation engine (integer paise and integer grams; zero DB or browser dependencies).
 - `workers/` — TypeScript Web Worker (`calculation.worker.ts`) executing pure cost math and seeded resampling with stale-job cancellation.
 - `lib/` — Server-side adapters (`agmarknetAdapter.ts`, `openMeteoAdapter.ts`, `dataStore.ts`, `authAndSecurity.ts`, `speech.ts`, `i18n.ts`).
-- `migrations/` — PostgreSQL schema (`001_core_lots_and_rls.sql`) with Row-Level Security (`auth.uid()` / `current_actor_id()`), bag conservation checks, and idempotency tables.
+- `migrations/` — PostgreSQL schema (`20261228010100_core_lots_and_rls.sql`–`20261228010500_seed_datasets.sql`) with Row-Level Security (`auth.uid()` / `current_actor_id()`), bag conservation checks, and idempotency tables.
 - `tests/` — Automated Vitest suite covering all release-blocking cases (60-bag fixture, break-even boundary ₹14,774 vs ₹14,775, fee timing, Page 9 late-advance shortfall, sparse-history gating, drying measurement conflicts, idempotency, concurrency, authorization, and QR revocation).
 - `docs/` — Methodology, pilot interview worksheet, AWS Amplify operations & recovery runbook, and 165-second demo script + article.
 

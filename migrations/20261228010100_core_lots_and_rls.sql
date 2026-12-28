@@ -1,7 +1,7 @@
 -- MirchiIQ Core Schema & Row-Level Security (PostgreSQL / AWS Amplify Gen 3 / PostgREST)
 -- Page 13 & 14 specification: integer paise, integer grams, strict RLS, atomic stock events, audit without private payloads.
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS "pgcrypto" WITH SCHEMA extensions CASCADE;
 
 -- Helper returning authenticated user ID from Amplify / Better Auth / PostgREST JWT claim
 CREATE OR REPLACE FUNCTION public.current_actor_id()

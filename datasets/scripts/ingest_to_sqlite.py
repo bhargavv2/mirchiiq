@@ -2,7 +2,7 @@
 """
 Loads all MirchiIQ official, field-verified reference, and synthetic datasets into:
   1. Local SQLite database: datasets/mirchiiq.db (strictly separated tables)
-  2. PostgreSQL seed SQL: migrations/005_seed_datasets.sql (for Amplify PostgreSQL)
+  2. PostgreSQL seed SQL: migrations/20261228010500_seed_datasets.sql (for Amplify PostgreSQL)
 """
 
 import csv
@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
 DB_PATH = ROOT / "mirchiiq.db"
-PG_SEED_PATH = REPO / "migrations" / "005_seed_datasets.sql"
+PG_SEED_PATH = REPO / "migrations" / "20261228010500_seed_datasets.sql"
 
 
 def load_csv_into_sqlite(conn: sqlite3.Connection, table_name: str, csv_path: Path) -> int:

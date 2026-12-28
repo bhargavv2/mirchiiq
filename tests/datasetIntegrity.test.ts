@@ -33,7 +33,9 @@ describe("Dataset package integrity & separation", () => {
     );
     expect(synFarmers).toContain("SYNTHETIC_DEMO_ONLY");
     expect(
-      fs.existsSync(path.resolve(__dirname, "..", "migrations", "005_seed_datasets.sql"))
+      fs.existsSync(
+        path.resolve(__dirname, "..", "migrations", "20261228010500_seed_datasets.sql")
+      )
     ).toBe(true);
   });
 

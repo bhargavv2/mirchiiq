@@ -17,7 +17,7 @@ aws amplifygen3 deploy --env production
 ```
 
 ## 2. Database Migration
-Apply `migrations/001_core_lots_and_rls.sql` to provision all 18 tables, bag-conservation `CHECK` constraints, and Row-Level Security (`RLS`) policies using `public.current_actor_id()`.
+Apply `migrations/20261228010100_core_lots_and_rls.sql` (through `20261228010500_seed_datasets.sql`) to provision all tables, bag-conservation `CHECK` constraints, and Row-Level Security (`RLS`) policies using `public.current_actor_id()`.
 
 ## 3. Quotas, Sleep & Daily Checks
 - Monitor Amplify Basic allowances (5 vCPU-hours hosting/build, 100 BCU-hours per backend, 1 GB-month per DB branch).
