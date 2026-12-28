@@ -8,6 +8,16 @@ export interface EncryptedEnvelope {
   ciphertextB64: string;
 }
 
+/** Dev/test may use a built-in value; production refuses to run without the real secret. */
+export function secretOrDevDefault(name: string, devDefault: string): string {
+  const value = process.env[name];
+  if (process.env.NODE_ENV !== "production") return value ?? devDefault;
+  if (!value || value.length < 32) {
+    throw new Error(`${name} must be set (32+ characters) in production.`);
+  }
+  return value;
+}
+
 const keyRing = new Map<number, Buffer>();
 let activeKeyVersion = 1;
 
@@ -19,6 +29,8 @@ function getOrInitMasterKey(version = activeKeyVersion): Buffer {
   let buf: Buffer;
   if (envHex && /^[0-9a-fA-F]{64}$/.test(envHex)) {
     buf = Buffer.from(envHex, "hex");
+  } else if (process.env.NODE_ENV === "production") {
+    throw new Error("MIRCHIIQ_DATA_KEY_HEX must be 64 hex characters in production.");
   } else {
     // Ephemeral process key for local dev/test when env secret is not provisioned
     buf = crypto.createHash("sha256").update(`mirchiiq-dev-key-v${version}`).digest();
@@ -84,7 +96,7 @@ export function rotateEncryptionKeys(nextKeyHex?: string): number {
 }
 
 function getSigningSecret(): Buffer {
-  const secret = process.env.MIRCHIIQ_SIGNING_SECRET ?? "mirchiiq-local-hmac-dev-only";
+  const secret = secretOrDevDefault("MIRCHIIQ_SIGNING_SECRET", "mirchiiq-local-hmac-dev-only");
   return crypto.createHash("sha256").update(secret).digest();
 }
 

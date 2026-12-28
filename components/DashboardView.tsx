@@ -1,352 +1,401 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
-  Calculator,
-  Package,
+  CloudRain,
   Plus,
-  ThermometerSun
+  QrCode,
+  Scale,
+  Warehouse
 } from "lucide-react";
 import {
-  ANGRAU_2023_2024_SERIES,
   calculateHoldTheHeat,
   DEMO_DRYING_SERIES_FIXTURE,
   evaluateDryingSeries,
   formatINR,
+  MarketObservation,
   SIXTY_BAG_TEJA_FIXTURE,
   WeatherAdvisoryResult
 } from "@/domain";
-import type { MarketSnapshotRecord } from "@/lib/agmarknetAdapter";
 import { useApp } from "./AppContext";
-import {
-  AlertBanner,
-  Card,
-  FreshnessTag,
-  MetricCard,
-  PageHeader,
-  SkeletonBlock,
-  StatusBadge
-} from "./ui";
+import { AlertBanner, Button, Card, FreshnessTag, SkeletonBlock, StatusBadge } from "./ui";
+
+interface MarketApiPayload {
+  snapshotVersion?: string;
+  tradingDate?: string;
+  isFallbackStale?: boolean;
+  sourceUrl?: string;
+  observations?: MarketObservation[];
+}
 
 export function DashboardView() {
   const { lang, session } = useApp();
+  const [market, setMarket] = useState<MarketApiPayload | null>(null);
   const [weather, setWeather] = useState<WeatherAdvisoryResult | null>(null);
-  const [market, setMarket] = useState<MarketSnapshotRecord | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    let active = true;
     Promise.all([
       fetch("/api/weather?yardCoverMinutes=30")
-        .then((r) => r.json())
+        .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
       fetch("/api/market")
-        .then((r) => r.json())
+        .then((r) => (r.ok ? r.json() : null))
         .catch(() => null)
     ]).then(([w, m]) => {
-      if (!active) return;
       setWeather(w);
       setMarket(m);
       setLoading(false);
     });
-    return () => {
-      active = false;
-    };
   }, []);
 
-  const demoCalc = calculateHoldTheHeat(SIXTY_BAG_TEJA_FIXTURE);
-  const dryingEst = evaluateDryingSeries(DEMO_DRYING_SERIES_FIXTURE);
-  const todayLabel = new Intl.DateTimeFormat(lang === "te" ? "te-IN" : "en-IN", {
-    dateStyle: "medium",
-    timeZone: "Asia/Kolkata"
-  }).format(new Date());
+  const decision = useMemo(() => calculateHoldTheHeat(SIXTY_BAG_TEJA_FIXTURE), []);
+  const drying = useMemo(() => evaluateDryingSeries(DEMO_DRYING_SERIES_FIXTURE), []);
+
+  const todayIst = useMemo(
+    () =>
+      new Intl.DateTimeFormat(lang === "te" ? "te-IN" : "en-IN", {
+        weekday: "long",
+        day: "numeric",
+        month: "short",
+        timeZone: "Asia/Kolkata"
+      }).format(new Date()),
+    [lang]
+  );
+
+  const sellNow = decision.smallestFeasibleBags ?? 60;
+  const storeCount = 60 - sellNow;
+  const primaryObs = market?.observations?.[0] ?? null;
+
+  const weatherUnavailable = !weather || weather.status !== "available";
+  const weatherHighRisk = Boolean(weather?.status === "available" && weather.alertRecommended);
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={
-          lang === "te"
-            ? session.authenticated
-              ? "నమస్కారం! మీ పంట సారాంశం"
-              : "రైతు సారాంశం (డెమో పరిదృశ్యం)"
-            : session.authenticated
-            ? "Your harvest, your decisions."
-            : "Farmer Overview (Demo Preview)"
-        }
-        subtitle={`${todayLabel} · Guntur Mirchi Yard`}
-        action={
-          <Link
-            href="/harvest"
-            className="focus-ring inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[var(--forest)] px-4 text-sm font-medium text-white hover:bg-[var(--forest-hover)]"
-          >
-            <Plus className="h-4 w-4" strokeWidth={1.75} />
-            <span>{lang === "te" ? "పంట లాట్ జోడించండి" : "Add Harvest Lot"}</span>
-          </Link>
-        }
-      />
+    <div className="space-y-8">
+      {/* Personalized editorial greeting header */}
+      <div className="flex flex-col gap-4 border-b border-[var(--border)] pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--mirchi)]">
+            {lang === "te" ? "గుంటూరు మార్కెట్ · పంట అవలోకనం" : "OVERVIEW · GUNTUR"}
+          </p>
+          <h1 className="app-h1 mt-1.5 font-normal text-[var(--ink)]">
+            {lang === "te"
+              ? "శుభోదయం. మీ పంట, మీ నిర్ణయం."
+              : "Your harvest, your decisions."}
+          </h1>
+          <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
+            <time suppressHydrationWarning>{todayIst} IST</time>
+            <span aria-hidden="true">·</span>
+            <span>
+              {session.authenticated
+                ? `Signed in (${session.userId})`
+                : lang === "te"
+                  ? "డెమో ప్రదర్శన మోడ్ (Demo Lot #01)"
+                  : "Illustrative workspace (Demo Lot #01)"}
+            </span>
+          </p>
+        </div>
 
-      {/* Summary Metrics */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <MetricCard
-          label={lang === "te" ? "అందుబాటులో ఉన్న బస్తాలు" : "Available Chilli Bags"}
-          value="60 bags"
-          sublabel="Teja · 24.00 qtl (Demo Fixture)"
-        />
-        <MetricCard
-          label={
-            lang === "te"
-              ? "అంచనా నికర విలువ (Estimate)"
-              : "Estimated Net Sale Value"
-          }
-          value={formatINR(demoCalc.sellAllTodayNetPaise)}
-          sublabel={
-            lang === "te"
-              ? "₹14,000/qtl ఉదాహరణ ఆఫర్ ఆధారంగా (అంచనా మాత్రమే)"
-              : "Estimate from example ₹14,000/qtl offer — not realized cash"
-          }
-          badge={<StatusBadge tone="neutral" label="Estimate" />}
-        />
-        <MetricCard
-          label={lang === "te" ? "చురుకైన ఎండబెట్టే బ్యాచ్‌లు" : "Active Drying Batches"}
-          value="1 batch"
-          sublabel={`Est. ${dryingEst.estimatedMoisturePct ?? "—"}% moisture`}
-        />
-        <MetricCard
-          label={lang === "te" ? "స్టోరేజ్‌లో ఉన్న లాట్‌లు" : "Lots in Storage"}
-          value="0 stored"
-          sublabel="37 bags planned for storage in demo split"
-        />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link href="/harvest">
+            <Button variant="primary" size="md">
+              <Plus className="h-4 w-4" />
+              <span>{lang === "te" ? "పంట లాట్ జోడించండి" : "Add Harvest Lot"}</span>
+            </Button>
+          </Link>
+        </div>
       </div>
 
-      {/* Action Required */}
-      <section aria-labelledby="action-required-heading" className="space-y-3">
-        <h2
-          id="action-required-heading"
-          className="text-base font-semibold text-[var(--ink)]"
-        >
-          {lang === "te" ? "తక్షణ చర్య అవసరం" : "Action Required"}
-        </h2>
-
-        {loading ? (
-          <SkeletonBlock className="h-20 w-full" />
-        ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {weather?.status === "available" ? (
-              <AlertBanner
-                tone={weather.alertRecommended ? "warning" : "info"}
-                title={
-                  weather.alertRecommended
-                    ? lang === "te"
-                      ? "వర్షం సూచన — కళ్ళం కప్పడానికి సిద్ధంగా ఉండండి"
-                      : "Rain possible — prepare to cover chillies"
-                    : lang === "te"
-                    ? "ప్రస్తుత వాతావరణ సలహా (IST)"
-                    : "Current Weather Advisory (IST)"
-                }
-              >
-                {weather.advisoryNote}
-              </AlertBanner>
-            ) : (
-              <AlertBanner
-                tone="warning"
-                title={
-                  lang === "te"
-                    ? "వాతావరణ సమాచారం అందుబాటులో లేదు"
-                    : "Weather forecast unavailable"
-                }
-              >
-                {weather?.advisoryNote ??
-                  "Weather provider unreachable; inspect yard directly before leaving chillies uncovered."}
-              </AlertBanner>
-            )}
-
-            <AlertBanner
-              tone="info"
-              title={
-                lang === "te"
-                  ? "రాబోయే గడువు & పరీక్షలు"
-                  : "Upcoming Deadline & Missing Tests"
-              }
-            >
-              {lang === "te"
-                ? "₹1,20,000 చెల్లింపు గడువు 2027-01-02 · ల్యాబ్ అఫ్లాటాక్సిన్ పరీక్ష నమోదు కాలేదు."
-                : "Example obligation ₹1,20,000 due 2027-01-02 · Laboratory aflatoxin test not yet recorded."}
-            </AlertBanner>
+      {/* Open-layout financial overview with subtle vertical separators */}
+      <section aria-label="Harvest and financial summary">
+        <div className="grid grid-cols-2 gap-y-6 border-b border-[var(--border)] pb-6 lg:grid-cols-4">
+          <div className="pr-4">
+            <p className="text-xs font-medium text-[var(--muted)]">
+              {lang === "te" ? "అందుబాటులో ఉన్న బస్తాలు" : "Available chilli bags"}
+            </p>
+            <p className="mt-2 text-3xl font-semibold tabular-nums text-[var(--ink)] sm:text-4xl">
+              60 <span className="text-base font-normal text-[var(--muted)]">bags</span>
+            </p>
+            <p className="mt-1 text-xs text-[var(--muted)]">Teja S17 · 40 kg/bag (Demo)</p>
           </div>
-        )}
+
+          <div className="border-l border-[var(--border)] pl-4 pr-4">
+            <p className="text-xs font-medium text-[var(--muted)]">
+              {lang === "te" ? "ప్రస్తుత నికర అమ్మకం అంచనా" : "Est. current net value"}
+            </p>
+            <p className="mt-2 text-3xl font-semibold tabular-nums text-[var(--leaf)] sm:text-4xl">
+              {formatINR(decision.sellAllTodayNetPaise)}
+            </p>
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              Demo benchmark quote (not realized sale)
+            </p>
+          </div>
+
+          <div className="pr-4 lg:border-l lg:border-[var(--border)] lg:pl-4">
+            <p className="text-xs font-medium text-[var(--muted)]">
+              {lang === "te" ? "ఆరబెట్టుతున్న బ్యాచ్‌లు" : "Active drying batches"}
+            </p>
+            <p className="mt-2 text-3xl font-semibold tabular-nums text-[var(--ink)] sm:text-4xl">
+              1 <span className="text-base font-normal text-[var(--muted)]">tray</span>
+            </p>
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              Est. {drying.estimatedMoisturePct ?? "—"}% wet-basis moisture
+            </p>
+          </div>
+
+          <div className="border-l border-[var(--border)] pl-4">
+            <p className="text-xs font-medium text-[var(--muted)]">
+              {lang === "te" ? "కోల్డ్ స్టోరేజ్ నిల్వ" : "Lots in cold storage"}
+            </p>
+            <p className="mt-2 text-3xl font-semibold tabular-nums text-[var(--ink)] sm:text-4xl">
+              0 <span className="text-base font-normal text-[var(--muted)]">bags</span>
+            </p>
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              {storeCount} bags recommended to store
+            </p>
+          </div>
+        </div>
       </section>
 
-      {/* Main Grid: Harvest + Market + Decision Summary */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Card className="p-5 lg:col-span-7">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-[var(--ink)]">
-              {lang === "te" ? "గుంటూరు మార్కెట్ అవలోకనం" : "Guntur Market Overview"}
-            </h2>
-            {market && (
-              <FreshnessTag
-                status={market.status === "live_verified" ? "fresh" : "unavailable"}
-                label={
-                  market.status === "live_verified"
-                    ? `Live · ${market.tradingDate}`
-                    : "Live Feed Unconfigured"
-                }
-              />
-            )}
-          </div>
+      {/* Balanced 2-Column Workspace */}
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+        {/* Urgent / Priority Actions (Right on desktop, prominent first block on mobile) */}
+        <aside className="space-y-4 lg:order-2 lg:col-span-4">
+          <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+            {lang === "te" ? "తక్షణ చర్యలు" : "Priority Actions"}
+          </h2>
 
-          {market && market.observations.length > 0 ? (
-            <div className="mt-4 space-y-2 text-sm">
-              {market.observations.slice(0, 3).map((o, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-center justify-between rounded-lg border border-[var(--border)] px-3 py-2"
-                >
-                  <span className="font-medium">
-                    {o.variety} ({o.grade})
-                  </span>
-                  <span className="font-semibold text-[var(--forest)]">
-                    {formatINR(o.modalPricePaise)}/qtl
-                  </span>
-                </div>
-              ))}
-            </div>
+          {loading ? (
+            <Card className="p-4">
+              <SkeletonBlock lines={3} />
+            </Card>
           ) : (
-            <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-4 text-xs text-[var(--muted)]">
-              <div className="flex items-center gap-2 font-semibold text-[var(--ink)]">
-                <AlertTriangle className="h-4 w-4 text-[var(--warning)]" />
-                <span>
-                  {lang === "te"
-                    ? "ప్రస్తుత లైవ్ AGMARKNET ధరలు అందుబాటులో లేవు"
-                    : "Live AGMARKNET feed not configured"}
-                </span>
-              </div>
-              <p className="mt-1">
-                Historical ANGRAU 2023–24 reference: Special Apr 2024 ₹17,967/qtl vs Normal ₹13,100/qtl (groupings only; does not determine today&apos;s Teja offer).
-              </p>
-              <div className="mt-3 flex flex-wrap gap-3 text-[11px]">
-                {ANGRAU_2023_2024_SERIES.slice(-3).map((r) => (
-                  <span key={r.month} className="rounded bg-[var(--bg-surface)] px-2 py-1">
-                    {r.month}: ₹{r.specialRsQtl.toLocaleString("en-IN")} (Special)
+            <div className="space-y-3">
+              <AlertBanner
+                tone={
+                  weatherHighRisk ? "danger" : weatherUnavailable ? "warning" : "info"
+                }
+                title={
+                  weatherHighRisk
+                    ? lang === "te"
+                      ? "వర్ష సూచన — కప్పడానికి సిద్ధంగా ఉండండి"
+                      : "Rain Risk — Cover Chilli Yard"
+                    : weatherUnavailable
+                      ? lang === "te"
+                        ? "వాతావరణ సమాచారం అందుబాటులో లేదు"
+                        : "Weather Forecast Unavailable"
+                      : lang === "te"
+                        ? "కల్లం వాతావరణ స్థితి"
+                        : "Kallam Weather Watch"
+                }
+              >
+                <p className="mt-0.5 text-xs">
+                  {weather?.advisoryNote ??
+                    "Live Open-Meteo check unavailable; treat yard safety as uncertain until verified."}
+                </p>
+                <Link
+                  href="/drying"
+                  className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[var(--forest)] hover:underline"
+                >
+                  <span>
+                    {lang === "te" ? "డ్రయింగ్ మానిటర్ చూడండి" : "Open Drying Monitor"}
                   </span>
-                ))}
-              </div>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </AlertBanner>
+
+              <Card className="p-4">
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-[var(--ink)]">
+                      {lang === "te" ? "వచ్చే వారం చెల్లింపు" : "Upcoming Cash Obligation"}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[var(--muted)]">
+                      Input & labour dues:{" "}
+                      <strong className="tabular-nums text-[var(--ink)]">₹1,20,000</strong>{" "}
+                      due Jan 2
+                    </p>
+                  </div>
+                </div>
+              </Card>
+
+              <Card className="p-4">
+                <div className="flex items-start gap-3">
+                  <QrCode className="mt-0.5 h-4 w-4 shrink-0 text-[var(--forest)]" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-[var(--ink)]">
+                      {lang === "te" ? "కొనుగోలుదారు పాస్‌పోర్ట్" : "Buyer QR Traceability"}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[var(--muted)]">
+                      Moisture meter verification advised before cold-storage sealing.
+                    </p>
+                    <Link
+                      href="/passports"
+                      className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[var(--forest)] hover:underline"
+                    >
+                      <span>Create Lot Passport</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                </div>
+              </Card>
             </div>
           )}
+        </aside>
 
-          <div className="mt-4 flex justify-end">
-            <Link
-              href="/evidence"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--forest)] hover:underline"
-            >
-              <span>Open Market Terminal</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
+        {/* Main Column */}
+        <div className="space-y-8 lg:order-1 lg:col-span-8">
+          <Card className="p-5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] pb-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--mirchi)]">
+                  {lang === "te"
+                    ? "తాజా అమ్మకం లేదా నిల్వ విశ్లేషణ"
+                    : "LATEST SELLING STRATEGY"}
+                </p>
+                <h2 className="mt-1 font-serif-display text-2xl text-[var(--ink)]">
+                  {lang === "te"
+                    ? `${sellNow} బస్తాలు ఇప్పుడే అమ్మి, ${storeCount} బస్తాలు నిల్వ చేయండి`
+                    : `Sell ${sellNow} bags today. Store ${storeCount} bags.`}
+                </h2>
+              </div>
+              <Link href="/sell-or-store">
+                <Button variant="secondary" size="sm">
+                  <Scale className="h-3.5 w-3.5" />
+                  <span>{lang === "te" ? "మళ్ళీ లెక్కించు" : "Review Decision"}</span>
+                </Button>
+              </Link>
+            </div>
+
+            <div className="mt-5">
+              <div className="flex h-3 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                <div
+                  className="bg-[var(--mirchi)] transition-all duration-300"
+                  style={{ width: `${(sellNow / 60) * 100}%` }}
+                />
+                <div
+                  className="bg-[var(--leaf)] transition-all duration-300"
+                  style={{ width: `${(storeCount / 60) * 100}%` }}
+                />
+              </div>
+              <div className="mt-2.5 flex flex-wrap justify-between gap-2 text-xs text-[var(--muted)]">
+                <span>
+                  <strong className="text-[var(--mirchi)]">Sell {sellNow} bags</strong> · Covers ₹1,20,000 dues & storage rent
+                </span>
+                <span>
+                  <strong className="text-[var(--leaf)]">Store {storeCount} bags</strong> · Break-even:{" "}
+                  <strong className="tabular-nums text-[var(--ink)]">
+                    {decision.breakEven
+                      ? formatINR(decision.breakEven.wholeRupeeBreakEvenPerQtlPaise)
+                      : "—"}
+                    /qtl
+                  </strong>
+                </span>
+              </div>
+            </div>
+          </Card>
+
+          <div>
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-[var(--ink)]">
+                {lang === "te" ? "నా పంట లాట్లు" : "My Harvest Inventory"}
+              </h2>
+              <Link
+                href="/harvest"
+                className="text-xs font-medium text-[var(--forest)] hover:underline"
+              >
+                View all lots →
+              </Link>
+            </div>
+            <Card className="mt-3 p-5">
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-[var(--ink)]">Demo Lot #01</span>
+                    <StatusBadge tone="neutral" label="Demo Benchmark" />
+                    <StatusBadge tone="warning" label="Ready for Sale Split" />
+                  </div>
+                  <p className="mt-1 text-xs text-[var(--muted)]">
+                    Teja S17 (With Stalk) · 60 bags · 24.0 quintals net · Tray est.{" "}
+                    {drying.estimatedMoisturePct}%
+                  </p>
+                </div>
+                <Link href="/sell-or-store">
+                  <Button size="sm" variant="primary">
+                    Plan Split
+                  </Button>
+                </Link>
+              </div>
+            </Card>
           </div>
-        </Card>
 
-        <Card className="p-5 lg:col-span-5">
-          <h2 className="text-base font-semibold text-[var(--ink)]">
-            {lang === "te" ? "అమ్మకం vs నిల్వ సారాంశం" : "Your Selling Strategy"}
-          </h2>
-          <p className="mt-1 text-xs text-[var(--muted)]">
-            {lang === "te"
-              ? "60 బస్తాల ఉదాహరణ విభజన (₹1,20,000 గడువు ఆధారంగా)"
-              : "Illustrative cash-constrained allocation (60 bags Teja)"}
+          <div>
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-[var(--ink)]">
+                {lang === "te" ? "గుంటూరు మార్కెట్ సారాంశం" : "Guntur Market Overview"}
+              </h2>
+              <Link
+                href="/market"
+                className="text-xs font-medium text-[var(--forest)] hover:underline"
+              >
+                Open market terminal →
+              </Link>
+            </div>
+
+            <Card className="mt-3 p-5">
+              {loading ? (
+                <SkeletonBlock lines={2} />
+              ) : primaryObs ? (
+                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-[var(--ink)]">
+                        {primaryObs.market} — {primaryObs.variety} ({primaryObs.grade})
+                      </span>
+                      {market?.isFallbackStale && (
+                        <StatusBadge tone="warning" label="Stale / Demo Reference" />
+                      )}
+                    </div>
+                    <p className="mt-1 text-2xl font-semibold tabular-nums text-[var(--ink)]">
+                      {formatINR(primaryObs.modalPricePaise)}{" "}
+                      <span className="text-xs font-normal text-[var(--muted)]">
+                        / {primaryObs.unit} modal
+                      </span>
+                    </p>
+                    <p className="mt-1 text-xs text-[var(--muted)]">
+                      Range: {formatINR(primaryObs.minPricePaise)} –{" "}
+                      {formatINR(primaryObs.maxPricePaise)}
+                    </p>
+                  </div>
+                  <FreshnessTag
+                    source={primaryObs.source}
+                    timestampLabel={primaryObs.date}
+                    stale={Boolean(market?.isFallbackStale)}
+                  />
+                </div>
+              ) : (
+                <div className="flex items-start gap-3 text-sm text-[var(--muted)]">
+                  <Warehouse className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" />
+                  <p>
+                    Verified live AGMARKNET feed unavailable right now. Use your direct buyer quote in Sell or Store.
+                  </p>
+                </div>
+              )}
+            </Card>
+          </div>
+
+          <p className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
+            <CloudRain className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              Weather advisories never turn green when forecast data is expired or missing.
+            </span>
           </p>
-
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <div className="rounded-lg bg-[var(--bg-subtle)] p-3">
-              <div className="text-xs text-[var(--muted)]">
-                {lang === "te" ? "ఇప్పుడు అమ్మండి" : "Sell now"}
-              </div>
-              <div className="mt-1 text-xl font-semibold text-[var(--ink)]">
-                {demoCalc.smallestFeasibleBags} bags
-              </div>
-            </div>
-            <div className="rounded-lg bg-[var(--bg-subtle)] p-3">
-              <div className="text-xs text-[var(--muted)]">
-                {lang === "te" ? "నిల్వకు సిద్ధం" : "Available to store"}
-              </div>
-              <div className="mt-1 text-xl font-semibold text-[var(--forest)]">
-                {demoCalc.totalBags - (demoCalc.smallestFeasibleBags ?? 0)} bags
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 rounded-lg border border-[var(--border)] p-3 text-xs">
-            <div className="flex justify-between">
-              <span className="text-[var(--muted)]">Break-even price</span>
-              <span className="font-semibold text-[var(--mirchi)]">
-                {demoCalc.breakEven
-                  ? `${formatINR(demoCalc.breakEven.wholeRupeeBreakEvenPerQtlPaise)}/qtl`
-                  : "—"}
-              </span>
-            </div>
-          </div>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Link
-              href="/sell-or-store"
-              className="focus-ring inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--forest)] px-4 text-sm font-medium text-white hover:bg-[var(--forest-hover)]"
-            >
-              <Calculator className="h-4 w-4" />
-              <span>{lang === "te" ? "మళ్ళీ లెక్కించు" : "Recalculate"}</span>
-            </Link>
-            <Link
-              href="/drying"
-              className="focus-ring inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm font-medium text-[var(--ink)] hover:bg-[var(--bg-subtle)]"
-            >
-              <ThermometerSun className="h-4 w-4" />
-              <span>{lang === "te" ? "కళ్ళం" : "Drying"}</span>
-            </Link>
-          </div>
-        </Card>
+        </div>
       </div>
-
-      {/* Harvest Summary Row */}
-      <Card className="p-5">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-[var(--ink)]">
-            {lang === "te" ? "నా పంట లాట్‌లు" : "My Harvest"}
-          </h2>
-          <Link
-            href="/harvest"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--forest)] hover:underline"
-          >
-            <span>Manage Harvest</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[var(--border)] p-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--bg-subtle)] text-[var(--forest)]">
-              <Package className="h-5 w-5" strokeWidth={1.75} />
-            </div>
-            <div>
-              <div className="text-sm font-semibold text-[var(--ink)]">
-                DEMO-LOT-001 · Teja (With Stalk)
-              </div>
-              <div className="text-xs text-[var(--muted)]">
-                60 bags · 2,400 kg · Est. moisture {dryingEst.estimatedMoisturePct ?? "—"}%
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <StatusBadge tone="neutral" label="Ready for Sale (Demo)" />
-            <Link
-              href="/sell-or-store"
-              className="focus-ring rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] hover:bg-[var(--bg-subtle)]"
-            >
-              Plan Split
-            </Link>
-          </div>
-        </div>
-      </Card>
     </div>
   );
 }

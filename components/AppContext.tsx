@@ -7,6 +7,7 @@ import {
   useEffect,
   useState
 } from "react";
+import { csrfFetch } from "@/lib/csrfFetch";
 import type { LanguageCode } from "@/domain";
 import type { UserRole } from "@/security/authentication";
 
@@ -129,7 +130,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [refreshSession]);
 
   const signOut = useCallback(async (allDevices = false) => {
-    await fetch(`/api/auth/logout${allDevices ? "?all=true" : ""}`, {
+    await csrfFetch(`/api/auth/logout${allDevices ? "?all=true" : ""}`, {
       method: "POST"
     }).catch(() => undefined);
     setSession(DEFAULT_SESSION);

@@ -28,9 +28,13 @@ export interface ResolvedActorContext {
 }
 
 export function getClientIp(request: Request): string {
-  const fwd = request.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
-  return "127.0.0.1";
+  // Callers can forge the left side of this header; trusted proxies append on the right.
+  const chain = (request.headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const hops = Math.max(1, Number(process.env.TRUSTED_PROXY_HOPS) || 1);
+  return chain[chain.length - hops] ?? "unknown";
 }
 
 /**
@@ -122,7 +126,9 @@ export async function runApiPipeline<TSchema extends z.ZodTypeAny>(params: {
 
     if (params.request.method !== "GET" && params.request.method !== "HEAD") {
       validateRequestOrigin(params.request);
-      if (params.requireCsrf && actor.session) {
+      // On by default for cookie sessions. Bearer tokens are not sent automatically by browsers.
+      const usesCookie = actor.session && !actor.session.sessionId.startsWith("jwt:");
+      if (params.requireCsrf !== false && usesCookie && actor.session) {
         verifyCSRFToken(
           actor.session.sessionId,
           params.request.headers.get("x-csrf-token")

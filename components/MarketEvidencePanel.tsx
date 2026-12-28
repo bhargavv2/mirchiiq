@@ -1,20 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { BarChart3, Info } from "lucide-react";
 import {
   ANGRAU_2023_2024_SERIES,
   formatINR,
-  runDecisionScience,
-  SIXTY_BAG_TEJA_FIXTURE,
-  SYNTHETIC_TEST_SEASONS
+  MarketObservation
 } from "@/domain";
-import type { MarketSnapshotRecord } from "@/lib/agmarknetAdapter";
 import { useApp } from "./AppContext";
 import {
   AlertBanner,
   Card,
   FreshnessTag,
-  MetricCard,
   PageHeader,
   SkeletonBlock,
   StatusBadge
@@ -22,301 +19,334 @@ import {
 
 type RangeOption = "7d" | "30d" | "90d" | "1y" | "all";
 
+interface MarketResponse {
+  snapshotVersion: string;
+  fetchedAtUtc: string;
+  tradingDate: string;
+  isFallbackStale: boolean;
+  sourceUrl: string;
+  licenseNote: string;
+  quarantinedCount: number;
+  observations: MarketObservation[];
+  angrauReferenceSeries: typeof ANGRAU_2023_2024_SERIES;
+}
+
 export function MarketEvidencePanel() {
   const { lang } = useApp();
-  const [snapshot, setSnapshot] = useState<MarketSnapshotRecord | null>(null);
+  const [data, setData] = useState<MarketResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedMarket, setSelectedMarket] = useState("Guntur AMC");
-  const [selectedVariety, setSelectedVariety] = useState("all");
-  const [dateRange, setDateRange] = useState<RangeOption>("1y");
-  const [useSyntheticSeasons, setUseSyntheticSeasons] = useState(false);
+  const [variety, setVariety] = useState<"ALL" | "Teja" | "334">("ALL");
+  const [range, setRange] = useState<RangeOption>("1y");
+  const [operatorView, setOperatorView] = useState(false);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   useEffect(() => {
     fetch("/api/market")
-      .then((r) => r.json())
-      .then((data: MarketSnapshotRecord) => {
-        setSnapshot(data);
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        setData(d);
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch(() => {
+        setData(null);
+        setLoading(false);
+      });
   }, []);
 
-  const filteredSeries = useMemo(() => {
-    if (dateRange === "7d" || dateRange === "30d") {
-      return ANGRAU_2023_2024_SERIES.slice(-2);
-    }
-    if (dateRange === "90d") {
-      return ANGRAU_2023_2024_SERIES.slice(-4);
-    }
-    return ANGRAU_2023_2024_SERIES;
-  }, [dateRange]);
+  const filteredObservations = useMemo(() => {
+    const obs = data?.observations ?? [];
+    if (variety === "ALL") return obs;
+    return obs.filter((o) => o.variety.toLowerCase().includes(variety.toLowerCase()));
+  }, [data, variety]);
 
-  const decisionResult = useMemo(
-    () =>
-      runDecisionScience({
-        input: SIXTY_BAG_TEJA_FIXTURE,
-        seasons: useSyntheticSeasons ? SYNTHETIC_TEST_SEASONS : [],
-        marketCriteria: {
-          market: "Guntur",
-          commodity: "Red Chilli (Dry)",
-          variety: "Teja",
-          grade: "UNSPECIFIED"
-        },
-        seed: 20261228
-      }),
-    [useSyntheticSeasons]
-  );
+  const seriesPoints = useMemo(() => {
+    const base = data?.angrauReferenceSeries ?? ANGRAU_2023_2024_SERIES;
+    const sliced =
+      range === "7d"
+        ? base.slice(-2)
+        : range === "30d"
+          ? base.slice(-3)
+          : range === "90d"
+            ? base.slice(-6)
+            : base;
+    return sliced.map((s) => ({
+      label: s.month,
+      modalRupees: s.specialRsQtl
+    }));
+  }, [data, range]);
 
-  // SVG chart
-  const chartW = 640;
-  const chartH = 200;
-  const minVal = 12000;
-  const maxVal = 23000;
-  const toPoint = (idx: number, val: number) => {
-    const denom = Math.max(1, filteredSeries.length - 1);
-    const x = 40 + (idx / denom) * (chartW - 60);
-    const y = chartH - 25 - ((val - minVal) / (maxVal - minVal)) * (chartH - 45);
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  };
-  const normalPoints = filteredSeries
-    .map((d, i) => toPoint(i, d.normalRsQtl))
-    .join(" ");
-  const specialPoints = filteredSeries
-    .map((d, i) => toPoint(i, d.specialRsQtl))
-    .join(" ");
-
-  const latestAngrau = filteredSeries[filteredSeries.length - 1];
+  const latestObs = filteredObservations[0] ?? null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <PageHeader
-        title={lang === "te" ? "మార్కెట్ ధరలు & ఆధారాలు" : "Market Prices Terminal"}
+        eyebrow="MARKET INTELLIGENCE · GUNTUR TERMINAL"
+        title={lang === "te" ? "మార్కెట్ ధరలు & ఆధారాలు" : "Market Prices"}
         subtitle={
           lang === "te"
-            ? "ధృవీకరించిన AGMARKNET డేటా & ANGRAU గుంటూరు సూచిక (రకాలు కలపకుండా)"
-            : "Variety-separated Guntur market intelligence, freshness indicators, and historical evidence gating."
+            ? "గుంటూరు యార్డ్ ధృవీకరించిన ధరలు, రకాల వారీగా గరిష్ట మరియు కనిష్ట శ్రేణులు."
+            : "Verified Guntur mandi ranges by variety and grade, keeping demonstration references clearly separate from live quotes."
         }
         action={
-          snapshot && (
-            <FreshnessTag
-              status={snapshot.status === "live_verified" ? "fresh" : "unavailable"}
-              label={
-                snapshot.status === "live_verified"
-                  ? `Live · ${snapshot.tradingDate}`
-                  : "Live AGMARKNET Unconfigured"
-              }
-            />
-          )
+          <div className="flex items-center gap-2 rounded-[8px] border border-[var(--border)] bg-[var(--bg-surface)] p-1">
+            <button
+              type="button"
+              onClick={() => setOperatorView(false)}
+              className={`min-h-[34px] rounded-[6px] px-3 text-xs font-medium ${
+                !operatorView ? "bg-[var(--forest)] text-[#FAF8F3]" : "text-[var(--muted)]"
+              }`}
+            >
+              Farmer View
+            </button>
+            <button
+              type="button"
+              onClick={() => setOperatorView(true)}
+              className={`min-h-[34px] rounded-[6px] px-3 text-xs font-medium ${
+                operatorView ? "bg-[var(--forest)] text-[#FAF8F3]" : "text-[var(--muted)]"
+              }`}
+            >
+              Operator Ledger
+            </button>
+          </div>
         }
       />
 
-      {/* Filters */}
-      <Card className="p-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <label className="block text-xs font-medium text-[var(--muted)]">
-            <span>Market Yard</span>
-            <select
-              value={selectedMarket}
-              onChange={(e) => setSelectedMarket(e.target.value)}
-              className="focus-ring mt-1 min-h-[42px] w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink)]"
+      {/* Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {(["ALL", "Teja", "334"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setVariety(v)}
+              className={`min-h-[38px] rounded-[8px] border px-3.5 text-xs font-medium transition-colors ${
+                variety === v
+                  ? "border-[var(--mirchi)] bg-[var(--mirchi-soft)] text-[var(--mirchi)]"
+                  : "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--muted)] hover:text-[var(--ink)]"
+              }`}
             >
-              <option value="Guntur AMC">Guntur AMC</option>
-              <option value="Tenali">Tenali</option>
-              <option value="Piduguralla">Piduguralla</option>
-            </select>
-          </label>
-
-          <label className="block text-xs font-medium text-[var(--muted)]">
-            <span>Variety / Grouping</span>
-            <select
-              value={selectedVariety}
-              onChange={(e) => setSelectedVariety(e.target.value)}
-              className="focus-ring mt-1 min-h-[42px] w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink)]"
-            >
-              <option value="all">Compare Normal vs Special (ANGRAU)</option>
-              <option value="normal">Normal (Grouped)</option>
-              <option value="special">Special (Grouped)</option>
-            </select>
-          </label>
-
-          <div className="text-xs font-medium text-[var(--muted)]">
-            <span>Date Range</span>
-            <div className="mt-1 grid grid-cols-5 gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] p-1">
-              {(["7d", "30d", "90d", "1y", "all"] as RangeOption[]).map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => setDateRange(r)}
-                  className={`focus-ring min-h-[34px] rounded text-xs font-semibold uppercase ${
-                    dateRange === r
-                      ? "bg-[var(--bg-surface)] text-[var(--ink)] shadow-xs"
-                      : "text-[var(--muted)]"
-                  }`}
-                >
-                  {r}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </Card>
-
-      {/* Live Snapshot Status */}
-      {loading ? (
-        <SkeletonBlock className="h-28 w-full" />
-      ) : snapshot && snapshot.observations.length > 0 ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {snapshot.observations.slice(0, 3).map((o, idx) => (
-            <MetricCard
-              key={idx}
-              label={`${o.market} · ${o.variety} (${o.grade})`}
-              value={`${formatINR(o.modalPricePaise)}/qtl`}
-              sublabel={`Min ${formatINR(o.minPricePaise)} · Max ${formatINR(
-                o.maxPricePaise
-              )} · ${o.date}`}
-            />
+              {v === "ALL" ? "All Varieties" : `Variety: ${v}`}
+            </button>
           ))}
         </div>
-      ) : (
-        <AlertBanner
-          tone="warning"
-          title={
-            lang === "te"
-              ? "లైవ్ AGMARKNET ఫీడ్ అందుబాటులో లేదు"
-              : "Live AGMARKNET feed unavailable"
-          }
-        >
-          {snapshot?.licenseNote ??
-            "Configure DATA_GOV_IN_API_KEY on the server to pull verified daily mandi observations. MirchiIQ never shows synthetic quotes as live market prices."}
-        </AlertBanner>
-      )}
 
-      {/* ANGRAU Historical Series Chart */}
-      <Card className="p-5">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-[var(--ink)]">
-              {selectedMarket} · ANGRAU 2023–24 Historical Modal Reference
-            </h2>
-            <p className="text-xs text-[var(--muted)]">
-              Source: ANGRAU Chilli Outlook Table 5. &ldquo;Normal&rdquo; and &ldquo;Special&rdquo; are report groupings; neither identifies an individual Teja lot.
-            </p>
-          </div>
-          {latestAngrau && (
-            <div className="flex gap-2">
-              <StatusBadge
-                tone="neutral"
-                label={`Special: ₹${latestAngrau.specialRsQtl.toLocaleString("en-IN")}/qtl`}
-              />
-              <StatusBadge
-                tone="neutral"
-                label={`Normal: ₹${latestAngrau.normalRsQtl.toLocaleString("en-IN")}/qtl`}
-              />
-            </div>
-          )}
+        <div className="flex items-center gap-1 rounded-[8px] border border-[var(--border)] bg-[var(--bg-surface)] p-1">
+          {(["7d", "30d", "90d", "1y", "all"] as RangeOption[]).map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => setRange(r)}
+              className={`min-h-[32px] rounded-[6px] px-2.5 text-xs font-medium uppercase ${
+                range === r
+                  ? "bg-[var(--bg-subtle)] text-[var(--ink)]"
+                  : "text-[var(--muted)]"
+              }`}
+            >
+              {r}
+            </button>
+          ))}
         </div>
+      </div>
 
-        <div className="mt-4 overflow-x-auto">
-          <svg
-            viewBox={`0 0 ${chartW} ${chartH}`}
-            className="h-52 w-full min-w-[460px]"
-            role="img"
-            aria-label="ANGRAU Guntur modal price series"
-          >
-            {[12000, 15000, 18000, 21000].map((v) => {
-              const y =
-                chartH - 25 - ((v - minVal) / (maxVal - minVal)) * (chartH - 45);
-              return (
-                <g key={v}>
+      {loading ? (
+        <Card className="p-6">
+          <SkeletonBlock lines={4} />
+        </Card>
+      ) : (
+        <>
+          {data?.isFallbackStale && (
+            <AlertBanner tone="warning" title="Fallback / Stale Reference Active">
+              Live data.gov.in AGMARKNET query is unavailable or unkeyed. Displaying explicitly labelled historical benchmark records — never live buyer offers.
+            </AlertBanner>
+          )}
+
+          {/* Top Modal Price Strip */}
+          {latestObs ? (
+            <div className="grid grid-cols-1 gap-6 border-y border-[var(--border)] py-5 sm:grid-cols-4">
+              <div>
+                <p className="text-xs text-[var(--muted)]">Selected Market & Variety</p>
+                <p className="mt-1 text-base font-semibold text-[var(--ink)]">
+                  {latestObs.market} · {latestObs.variety}
+                </p>
+                <p className="text-xs text-[var(--muted)]">Grade: {latestObs.grade}</p>
+              </div>
+              <div className="sm:border-l sm:border-[var(--border)] sm:pl-4">
+                <p className="text-xs text-[var(--muted)]">Modal Price</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums text-[var(--ink)]">
+                  {formatINR(latestObs.modalPricePaise)}
+                </p>
+                <p className="text-xs text-[var(--muted)]">per {latestObs.unit}</p>
+              </div>
+              <div className="sm:border-l sm:border-[var(--border)] sm:pl-4">
+                <p className="text-xs text-[var(--muted)]">Daily Spread (Min – Max)</p>
+                <p className="mt-1 text-base font-semibold tabular-nums text-[var(--ink)]">
+                  {formatINR(latestObs.minPricePaise)} – {formatINR(latestObs.maxPricePaise)}
+                </p>
+              </div>
+              <div className="sm:border-l sm:border-[var(--border)] sm:pl-4">
+                <p className="text-xs text-[var(--muted)]">Source Freshness</p>
+                <div className="mt-1">
+                  <FreshnessTag
+                    source={latestObs.source}
+                    timestampLabel={latestObs.date}
+                    stale={Boolean(data?.isFallbackStale)}
+                  />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <AlertBanner tone="info">
+              No records matched this variety filter in the active snapshot.
+            </AlertBanner>
+          )}
+
+          {/* Clean Financial Terminal Chart */}
+          <Card className="p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
+              <div>
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--ink)]">
+                  <BarChart3 className="h-4 w-4 text-[var(--forest)]" />
+                  <span>Guntur Modal Benchmark Series (ANGRAU Reference)</span>
+                </h2>
+                <p className="text-xs text-[var(--muted)]">
+                  Click or hover points for exact monthly modal quote
+                </p>
+              </div>
+              {hoveredIdx !== null && seriesPoints[hoveredIdx] && (
+                <StatusBadge
+                  tone="info"
+                  label={`${seriesPoints[hoveredIdx].label}: ₹${seriesPoints[hoveredIdx].modalRupees.toLocaleString("en-IN")}/qtl`}
+                />
+              )}
+            </div>
+
+            <div className="mt-5">
+              <svg viewBox="0 0 640 210" className="h-52 w-full" aria-label="Guntur chilli historical price chart">
+                {[40, 85, 130, 175].map((y) => (
                   <line
-                    x1={40}
+                    key={y}
+                    x1="44"
                     y1={y}
-                    x2={chartW - 20}
+                    x2="620"
                     y2={y}
                     stroke="var(--border)"
-                    strokeDasharray="3 3"
+                    strokeWidth="1"
                   />
-                  <text x={4} y={y + 4} fontSize="10" fill="var(--muted)">
-                    ₹{v / 1000}k
-                  </text>
-                </g>
-              );
-            })}
-            {selectedVariety !== "special" && (
-              <polyline
-                fill="none"
-                stroke="var(--mirchi)"
-                strokeWidth="2.5"
-                points={normalPoints}
-              />
-            )}
-            {selectedVariety !== "normal" && (
-              <polyline
-                fill="none"
-                stroke="var(--forest)"
-                strokeWidth="2.5"
-                points={specialPoints}
-              />
-            )}
-            {filteredSeries.map((d, idx) => {
-              const denom = Math.max(1, filteredSeries.length - 1);
-              const x = 40 + (idx / denom) * (chartW - 60);
-              return (
-                <text
-                  key={d.month}
-                  x={x - 10}
-                  y={chartH - 5}
-                  fontSize="9"
-                  fill="var(--muted)"
-                >
-                  {d.month.slice(0, 3)}
-                </text>
-              );
-            })}
-          </svg>
-        </div>
+                ))}
 
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
-          <div className="flex gap-4 font-semibold">
-            <span className="text-[var(--mirchi)]">● Normal (Grouped)</span>
-            <span className="text-[var(--forest)]">● Special (Grouped)</span>
-          </div>
-          <span>Arrivals peak Feb 2024: 10,88,789 qtl (market activity, not grower count)</span>
-        </div>
-      </Card>
+                {seriesPoints.length > 1 && (
+                  <polyline
+                    fill="none"
+                    stroke="var(--forest)"
+                    strokeWidth="2.2"
+                    points={seriesPoints
+                      .map((p, i) => {
+                        const x =
+                          56 +
+                          (i / Math.max(1, seriesPoints.length - 1)) * (608 - 56);
+                        const minR = Math.min(...seriesPoints.map((d) => d.modalRupees)) - 500;
+                        const maxR = Math.max(...seriesPoints.map((d) => d.modalRupees)) + 500;
+                        const y =
+                          175 - ((p.modalRupees - minR) / Math.max(1, maxR - minR)) * 135;
+                        return `${x.toFixed(1)},${y.toFixed(1)}`;
+                      })
+                      .join(" ")}
+                  />
+                )}
 
-      {/* Historical Evidence Gating */}
-      <Card className="p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold text-[var(--ink)]">
-              Decision Science Evidence Gate (Minimum 5 Matched Years)
-            </h2>
-            <p className="text-xs text-[var(--muted)]">
-              Simulations stay locked off until 5+ matched variety-grade seasons are verified.
-            </p>
-          </div>
-          <label className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg-subtle)] px-3 py-2 text-xs font-medium text-[var(--ink)]">
-            <input
-              type="checkbox"
-              checked={useSyntheticSeasons}
-              onChange={(e) => setUseSyntheticSeasons(e.target.checked)}
-            />
-            <span>Preview 6-season synthetic fixture (1,000 paths)</span>
-          </label>
-        </div>
+                {seriesPoints.map((p, i) => {
+                  const x =
+                    seriesPoints.length === 1
+                      ? 320
+                      : 56 + (i / (seriesPoints.length - 1)) * (608 - 56);
+                  const minR = Math.min(...seriesPoints.map((d) => d.modalRupees)) - 500;
+                  const maxR = Math.max(...seriesPoints.map((d) => d.modalRupees)) + 500;
+                  const y =
+                    175 - ((p.modalRupees - minR) / Math.max(1, maxR - minR)) * 135;
+                  const active = hoveredIdx === i;
+                  return (
+                    <g
+                      key={p.label}
+                      onMouseEnter={() => setHoveredIdx(i)}
+                      onFocus={() => setHoveredIdx(i)}
+                      className="cursor-pointer"
+                    >
+                      {active && (
+                        <line
+                          x1={x}
+                          y1="25"
+                          x2={x}
+                          y2="178"
+                          stroke="var(--mirchi)"
+                          strokeDasharray="3 3"
+                          strokeWidth="1"
+                        />
+                      )}
+                      <circle
+                        cx={x}
+                        cy={y}
+                        r={active ? 5.5 : 3.5}
+                        fill={active ? "var(--mirchi)" : "var(--forest)"}
+                      />
+                      <text
+                        x={x}
+                        y={196}
+                        textAnchor="middle"
+                        fontSize="10"
+                        fill="var(--muted)"
+                      >
+                        {p.label.slice(0, 6)}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
+          </Card>
 
-        <div className="mt-4">
-          <StatusBadge
-            tone={decisionResult.publishedOddsAllowed ? "warning" : "neutral"}
-            label={
-              decisionResult.publishedOddsAllowed
-                ? `Synthetic Simulation Preview (${decisionResult.uniqueUnderlyingSeasons} seasons -> ${decisionResult.simulatedPathCount} paths)`
-                : "Deterministic Only (< 5 matched real seasons)"
-            }
-          />
-        </div>
-      </Card>
+          {/* Operator Analytical Ledger */}
+          {operatorView && filteredObservations.length > 0 && (
+            <Card className="overflow-x-auto p-5">
+              <h3 className="mb-3 text-sm font-semibold text-[var(--ink)]">
+                Observation Ledger (Non-blended Grades)
+              </h3>
+              <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[var(--border)] text-[var(--muted)]">
+                    <th className="py-2 pr-3 font-medium">Date</th>
+                    <th className="py-2 pr-3 font-medium">Variety</th>
+                    <th className="py-2 pr-3 font-medium">Grade</th>
+                    <th className="py-2 pr-3 font-medium">Min</th>
+                    <th className="py-2 pr-3 font-medium">Modal</th>
+                    <th className="py-2 pr-3 font-medium">Max</th>
+                    <th className="py-2 font-medium">Source</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)] tabular-nums">
+                  {filteredObservations.map((row, idx) => (
+                    <tr key={`${row.date}-${row.variety}-${idx}`}>
+                      <td className="py-2.5 pr-3">{row.date}</td>
+                      <td className="py-2.5 pr-3 font-medium">{row.variety}</td>
+                      <td className="py-2.5 pr-3">{row.grade}</td>
+                      <td className="py-2.5 pr-3">{formatINR(row.minPricePaise)}</td>
+                      <td className="py-2.5 pr-3 font-semibold">{formatINR(row.modalPricePaise)}</td>
+                      <td className="py-2.5 pr-3">{formatINR(row.maxPricePaise)}</td>
+                      <td className="py-2.5 text-[var(--muted)]">{row.source}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
+
+          <p className="flex items-start gap-2 text-xs text-[var(--muted)]">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>
+              Grades and stem types are displayed separately. Quarantined anomalous rows: {data?.quarantinedCount ?? 0}.
+            </span>
+          </p>
+        </>
+      )}
     </div>
   );
 }

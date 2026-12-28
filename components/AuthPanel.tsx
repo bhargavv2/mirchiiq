@@ -2,30 +2,31 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound, Phone, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, KeyRound, Lock, Phone, ShieldCheck } from "lucide-react";
+import { csrfFetch } from "@/lib/csrfFetch";
 import { useApp } from "./AppContext";
+import { BrandLogo, DryingYardPattern } from "./BrandLogo";
 import {
   AlertBanner,
   Button,
   Card,
   FieldInput,
-  PageHeader
+  StatusBadge
 } from "./ui";
 
 type AuthMode = "phone_otp" | "email_login" | "email_register";
 
 export function AuthPanel() {
-  const router = useRouter();
   const { lang, refreshSession } = useApp();
+  const router = useRouter();
   const [mode, setMode] = useState<AuthMode>("phone_otp");
 
-  // Phone + OTP state
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState("+91 98480 12345");
   const [otpSentTo, setOtpSentTo] = useState<string | null>(null);
-  const [devPreviewOtp, setDevPreviewOtp] = useState<string | null>(null);
   const [otpCode, setOtpCode] = useState("");
+  const [devPreviewOtp, setDevPreviewOtp] = useState<string | null>(null);
 
-  // Email + Password state
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mfaCode, setMfaCode] = useState("");
@@ -40,7 +41,7 @@ export function AuthPanel() {
     setSuccess(null);
     setBusy(true);
     try {
-      const res = await fetch("/api/auth/otp/request", {
+      const res = await csrfFetch("/api/auth/otp/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ phone })
@@ -71,7 +72,7 @@ export function AuthPanel() {
     setError(null);
     setBusy(true);
     try {
-      const res = await fetch("/api/auth/otp/verify", {
+      const res = await csrfFetch("/api/auth/otp/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -101,7 +102,7 @@ export function AuthPanel() {
     setBusy(true);
     try {
       if (mode === "email_register") {
-        const regRes = await fetch("/api/auth/register", {
+        const regRes = await csrfFetch("/api/auth/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -124,7 +125,7 @@ export function AuthPanel() {
         return;
       }
 
-      const loginRes = await fetch("/api/auth/login", {
+      const loginRes = await csrfFetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -149,182 +150,214 @@ export function AuthPanel() {
   }
 
   return (
-    <div className="mx-auto max-w-lg space-y-6">
-      <PageHeader
-        title={lang === "te" ? "MirchiIQ ఖాతా సైన్ ఇన్" : "Sign in to MirchiIQ"}
-        subtitle={
-          lang === "te"
-            ? "రైతు ఫోన్ OTP లేదా 15-అక్షరాల పాస్‌వర్డ్ ద్వారా సురక్షిత ప్రవేశం"
-            : "OWASP ASVS Level 2 session security · Phone OTP or 15+ character password."
-        }
-      />
+    <div className="grid grid-cols-1 gap-8 py-4 lg:grid-cols-12 lg:items-center lg:py-8">
+      {/* Asymmetrical Editorial Left Narrative */}
+      <div className="relative hidden overflow-hidden rounded-[16px] border border-[var(--border)] bg-[#243D30] p-10 text-[#FAF8F3] lg:col-span-5 lg:flex lg:min-h-[540px] lg:flex-col lg:justify-between">
+        <div className="pointer-events-none absolute inset-0 text-[#DCE5D9] opacity-25">
+          <DryingYardPattern className="h-full w-full" />
+        </div>
+        <div className="relative z-10">
+          <BrandLogo inverted />
+          <p className="mt-8 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D8C6AC]">
+            SECURITY ARCHITECTURE · OWASP ASVS LEVEL 2
+          </p>
+          <h1 className="mt-3 font-serif-display text-4xl font-normal leading-tight text-[#FAF8F3]">
+            Every farmer account isolated by default.
+          </h1>
+          <p className="mt-4 text-sm leading-relaxed text-[#DCE5D9]">
+            Signed HttpOnly sessions, progressive rate limiting, tenant-scoped Row-Level Security, and Telugu-friendly mobile OTP verification.
+          </p>
+        </div>
 
-      <div className="grid grid-cols-3 gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            setMode("phone_otp");
-            setError(null);
-          }}
-          className={`focus-ring min-h-[44px] rounded-lg border px-2 text-xs font-medium ${
-            mode === "phone_otp"
-              ? "border-[var(--forest)] bg-[var(--forest)] text-white"
-              : "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--ink)]"
-          }`}
-        >
-          {lang === "te" ? "ఫోన్ OTP" : "Phone OTP"}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setMode("email_login");
-            setError(null);
-          }}
-          className={`focus-ring min-h-[44px] rounded-lg border px-2 text-xs font-medium ${
-            mode === "email_login"
-              ? "border-[var(--forest)] bg-[var(--forest)] text-white"
-              : "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--ink)]"
-          }`}
-        >
-          {lang === "te" ? "ఇమెయిల్ లాగిన్" : "Email Sign In"}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setMode("email_register");
-            setError(null);
-          }}
-          className={`focus-ring min-h-[44px] rounded-lg border px-2 text-xs font-medium ${
-            mode === "email_register"
-              ? "border-[var(--forest)] bg-[var(--forest)] text-white"
-              : "border-[var(--border)] bg-[var(--bg-surface)] text-[var(--ink)]"
-          }`}
-        >
-          {lang === "te" ? "కొత్త ఖాతా" : "Register"}
-        </button>
+        <div className="relative z-10 space-y-2 border-t border-white/15 pt-5 text-xs text-[#DCE5D9]">
+          <p>• Passwords require 15+ characters for operator/email access.</p>
+          <p>• Session tokens are never stored in browser localStorage.</p>
+          <p>• All mutations enforce Origin & per-session CSRF tokens.</p>
+        </div>
       </div>
 
-      {error && <AlertBanner tone="error">{error}</AlertBanner>}
-      {success && <AlertBanner tone="info">{success}</AlertBanner>}
-
-      {mode === "phone_otp" && (
-        <Card className="p-5 sm:p-6">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--ink)]">
-            <Phone className="h-4 w-4 text-[var(--forest)]" />
-            <span>
-              {lang === "te"
-                ? "మొబైల్ నంబర్ & OTP ధృవీకరణ"
-                : "Mobile Number & 6-Digit OTP"}
-            </span>
+      {/* Right Authentication Form */}
+      <div className="mx-auto w-full max-w-md lg:col-span-7">
+        <Card elevated className="p-6 sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--mirchi)]">
+                MIRCHIIQ ACCESS
+              </p>
+              <h2 className="mt-1 font-serif-display text-3xl text-[var(--ink)]">
+                {lang === "te" ? "ఖాతా సైన్ ఇన్" : "Sign in to MirchiIQ"}
+              </h2>
+            </div>
+            <StatusBadge tone="success" label="HttpOnly Cookie" />
           </div>
 
-          {!otpSentTo ? (
-            <form onSubmit={handleRequestOtp} className="mt-4 space-y-4">
+          <div className="mt-5 grid grid-cols-3 gap-1 rounded-[10px] bg-[var(--bg-subtle)] p-1 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setMode("phone_otp");
+                setError(null);
+              }}
+              className={`min-h-[38px] rounded-[8px] font-medium transition-colors ${
+                mode === "phone_otp"
+                  ? "bg-[var(--bg-surface)] text-[var(--ink)] shadow-xs"
+                  : "text-[var(--muted)]"
+              }`}
+            >
+              {lang === "te" ? "ఫోన్ + OTP" : "Phone OTP"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode("email_login");
+                setError(null);
+              }}
+              className={`min-h-[38px] rounded-[8px] font-medium transition-colors ${
+                mode === "email_login"
+                  ? "bg-[var(--bg-surface)] text-[var(--ink)] shadow-xs"
+                  : "text-[var(--muted)]"
+              }`}
+            >
+              {lang === "te" ? "ఇమెయిల్" : "Password"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode("email_register");
+                setError(null);
+              }}
+              className={`min-h-[38px] rounded-[8px] font-medium transition-colors ${
+                mode === "email_register"
+                  ? "bg-[var(--bg-surface)] text-[var(--ink)] shadow-xs"
+                  : "text-[var(--muted)]"
+              }`}
+            >
+              {lang === "te" ? "కొత్త ఖాతా" : "Register"}
+            </button>
+          </div>
+
+          {error && (
+            <div className="mt-4">
+              <AlertBanner tone="danger">{error}</AlertBanner>
+            </div>
+          )}
+          {success && (
+            <div className="mt-4">
+              <AlertBanner tone="success">{success}</AlertBanner>
+            </div>
+          )}
+
+          {mode === "phone_otp" ? (
+            <div className="mt-5 space-y-5">
+              <form onSubmit={handleRequestOtp} className="space-y-4">
+                <FieldInput
+                  label={
+                    lang === "te"
+                      ? "మొబైల్ నంబర్ (10 అంకెలు)"
+                      : "Indian Mobile Number"
+                  }
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+91 98480 12345"
+                  required
+                />
+                <Button type="submit" variant="primary" className="w-full" disabled={busy}>
+                  <Phone className="h-4 w-4" />
+                  <span>
+                    {busy
+                      ? "Sending..."
+                      : otpSentTo
+                        ? lang === "te"
+                          ? "OTP మళ్ళీ పంపు"
+                          : "Resend 6-digit OTP"
+                        : lang === "te"
+                          ? "OTP పొందండి"
+                          : "Send Verification OTP"}
+                  </span>
+                </Button>
+              </form>
+
+              {otpSentTo && (
+                <form
+                  onSubmit={handleVerifyOtp}
+                  className="space-y-4 border-t border-[var(--border)] pt-5"
+                >
+                  {devPreviewOtp && (
+                    <AlertBanner tone="info" title="Sandbox Test Preview OTP">
+                      Enter code <strong className="tabular-nums">{devPreviewOtp}</strong> (shown only because live SMS gateway is not provisioned).
+                    </AlertBanner>
+                  )}
+                  <FieldInput
+                    label={lang === "te" ? "6 అంకెల OTP" : "Enter 6-Digit OTP"}
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value)}
+                    placeholder="123456"
+                    required
+                  />
+                  <Button type="submit" variant="accent" className="w-full" disabled={busy}>
+                    <ShieldCheck className="h-4 w-4" />
+                    <span>{lang === "te" ? "నిర్ధారించి ప్రవేశించు" : "Verify & Continue"}</span>
+                  </Button>
+                </form>
+              )}
+            </div>
+          ) : (
+            <form onSubmit={handleEmailSubmit} className="mt-5 space-y-4">
               <FieldInput
-                label={lang === "te" ? "10 అంకెల మొబైల్ నంబర్" : "10-digit Indian mobile number"}
-                type="tel"
-                placeholder="9876543210"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                label="Email or Operator Identifier"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="raju@gunturfarm.in"
                 required
-                hint="Rate-limited to 3 OTP requests per 15 minutes."
               />
-              <Button type="submit" disabled={busy} className="w-full">
-                {busy ? "Sending..." : lang === "te" ? "OTP పంపు" : "Send 6-Digit OTP"}
+              <FieldInput
+                label="Password (minimum 15 characters)"
+                type="password"
+                minLength={15}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Use passphrase or password manager"
+                hint="ASVS Level 2 requires 15+ characters and rejects breached passwords."
+                required
+              />
+              {mode === "email_login" && (
+                <FieldInput
+                  label="MFA Code (Operators / FPO Admins)"
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value)}
+                  placeholder="Optional for standard farmers"
+                />
+              )}
+              <Button type="submit" variant="primary" className="w-full" disabled={busy}>
+                {mode === "email_register" ? (
+                  <KeyRound className="h-4 w-4" />
+                ) : (
+                  <Lock className="h-4 w-4" />
+                )}
+                <span>
+                  {busy
+                    ? "Processing..."
+                    : mode === "email_register"
+                      ? "Create Verified Account"
+                      : "Sign In Securely"}
+                </span>
               </Button>
             </form>
-          ) : (
-            <form onSubmit={handleVerifyOtp} className="mt-4 space-y-4">
-              {devPreviewOtp && (
-                <AlertBanner tone="warning" title="Local Development OTP">
-                  Dev/test preview code: <strong>{devPreviewOtp}</strong> (never returned in production).
-                </AlertBanner>
-              )}
-              <FieldInput
-                label={lang === "te" ? "6 అంకెల OTP నమోదు చేయండి" : "Enter 6-digit OTP"}
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                value={otpCode}
-                onChange={(e) => setOtpCode(e.target.value)}
-                required
-              />
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setOtpSentTo(null);
-                    setDevPreviewOtp(null);
-                    setOtpCode("");
-                  }}
-                >
-                  Change Number
-                </Button>
-                <Button type="submit" disabled={busy} className="flex-1">
-                  {busy ? "Verifying..." : lang === "te" ? "OTP నిర్ధారించు" : "Verify & Sign In"}
-                </Button>
-              </div>
-            </form>
           )}
-        </Card>
-      )}
 
-      {(mode === "email_login" || mode === "email_register") && (
-        <Card className="p-5 sm:p-6">
-          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--ink)]">
-            <KeyRound className="h-4 w-4 text-[var(--forest)]" />
-            <span>
-              {mode === "email_register"
-                ? lang === "te"
-                  ? "కొత్త రైతు ఖాతా నమోదు"
-                  : "Register Account (15+ char password)"
-                : lang === "te"
-                ? "ఇమెయిల్ మరియు పాస్‌వర్డ్"
-                : "Email & Password Sign In"}
-            </span>
+          <div className="mt-6 flex items-center justify-between border-t border-[var(--border)] pt-4 text-xs text-[var(--muted)]">
+            <Link href="/demo" className="inline-flex items-center gap-1 font-medium text-[var(--forest)] hover:underline">
+              <span>Try Interactive Demo without account</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+            <Link href="/privacy" className="hover:underline">
+              DPDP Notice
+            </Link>
           </div>
-
-          <form onSubmit={handleEmailSubmit} className="mt-4 space-y-4">
-            <FieldInput
-              label="Email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-            <FieldInput
-              label="Password (minimum 15 characters)"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              hint="Password managers and pasted passphrases are supported."
-            />
-            {mode === "email_login" && (
-              <FieldInput
-                label="MFA Code (Required for operators & admins)"
-                type="text"
-                value={mfaCode}
-                onChange={(e) => setMfaCode(e.target.value)}
-              />
-            )}
-            <Button type="submit" disabled={busy} className="w-full">
-              {busy
-                ? "Please wait..."
-                : mode === "email_register"
-                ? "Create Account"
-                : "Sign In"}
-            </Button>
-          </form>
         </Card>
-      )}
-
-      <div className="flex items-center gap-2 text-xs text-[var(--muted)]">
-        <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--leaf)]" />
-        <span>
-          Sessions use signed HttpOnly cookies; tokens are never stored in localStorage.
-        </span>
       </div>
     </div>
   );

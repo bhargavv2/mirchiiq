@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { secretOrDevDefault } from "./encryption";
 import { preventCSVFormulaInjection } from "./sanitization";
 import { SecurityError } from "./security-errors";
 
@@ -152,7 +153,7 @@ export function validateCSVSchema(csvText: string, requiredHeaders: string[]): s
 export function generatePrivateFileURL(fileKey: string, ttlSeconds = 300): string {
   const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
   const sig = crypto
-    .createHmac("sha256", process.env.MIRCHIIQ_SIGNING_SECRET ?? "mirchiiq-dev-file")
+    .createHmac("sha256", secretOrDevDefault("MIRCHIIQ_SIGNING_SECRET", "mirchiiq-dev-file"))
     .update(`${fileKey}:${exp}`)
     .digest("hex");
   return `/api/files/${encodeURIComponent(fileKey)}?exp=${exp}&sig=${sig}`;

@@ -37,6 +37,7 @@ const SAMPLE_AUTHORIZED_LOTS = [
 export function OperatorDashboardPanel() {
   const { session } = useApp();
   const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState<"lotId" | "bags" | "expiryDate">("lotId");
 
   const isAuthorized =
     session.authenticated &&
@@ -46,23 +47,31 @@ export function OperatorDashboardPanel() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return SAMPLE_AUTHORIZED_LOTS;
-    return SAMPLE_AUTHORIZED_LOTS.filter(
-      (l) =>
-        l.lotId.toLowerCase().includes(q) ||
-        l.variety.toLowerCase().includes(q) ||
-        l.growerAlias.toLowerCase().includes(q)
-    );
-  }, [search]);
+    const list = q
+      ? SAMPLE_AUTHORIZED_LOTS.filter(
+          (l) =>
+            l.lotId.toLowerCase().includes(q) ||
+            l.variety.toLowerCase().includes(q) ||
+            l.growerAlias.toLowerCase().includes(q)
+        )
+      : [...SAMPLE_AUTHORIZED_LOTS];
+
+    list.sort((a, b) => {
+      if (sortBy === "bags") return b.bags - a.bags;
+      return String(a[sortBy]).localeCompare(String(b[sortBy]));
+    });
+    return list;
+  }, [search, sortBy]);
 
   if (!isAuthorized) {
     return (
       <div className="space-y-6">
         <PageHeader
+          eyebrow="RESTRICTED OPERATIONS"
           title="Cold-Storage Operator Console"
           subtitle="Restricted multi-tenant operations workspace"
         />
-        <AlertBanner tone="error" title="Operator Authorization Required">
+        <AlertBanner tone="danger" title="Operator Authorization Required">
           Access to cold-storage lot operations requires an authenticated{" "}
           <code>cold_storage_operator</code>, <code>fpo_admin</code>, or{" "}
           <code>platform_admin</code> session with MFA.{" "}
@@ -76,66 +85,88 @@ export function OperatorDashboardPanel() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <PageHeader
+        eyebrow="FACILITY OPERATIONS · TENANT ISOLATED"
         title="Cold-Storage Operator Console"
         subtitle="Authorized facility capacity, consented farmer lots, tariffs, and expiry reminders"
         action={<StatusBadge tone="success" label={`Role: ${session.role}`} />}
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <MetricCard label="Occupied Capacity" value="99 / 500" sublabel="Bags (Demo facility)" />
-        <MetricCard label="Authorized Lots" value="2" sublabel="Explicit farmer consent active" />
-        <MetricCard label="Pending Verifications" value="1" sublabel="Entry weighment check" />
-        <MetricCard label="Expiring Tariffs (30d)" value="0" sublabel="No imminent expirations" />
+        <MetricCard label="Occupied Capacity" value="99 / 500" hint="Bags (Demo facility)" />
+        <MetricCard label="Authorized Lots" value="2" hint="Explicit farmer consent active" tone="forest" />
+        <MetricCard label="Pending Verifications" value="1" hint="Entry weighment check" tone="warning" />
+        <MetricCard label="Expiring Tariffs (30d)" value="0" hint="No imminent expirations" />
       </div>
 
-      <AlertBanner tone="info" title="Privacy Boundary Enforced">
-        Farmer private cash obligations, debts, and selling strategies are never visible in operator views without separate explicit consent.
+      {/* Capacity bar */}
+      <Card className="p-5">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-semibold text-[var(--ink)]">Facility Utilization (Chamber A)</span>
+          <span className="tabular-nums text-[var(--muted)]">19.8% occupied · 401 bags free</span>
+        </div>
+        <div className="mt-2.5 h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+          <div className="h-full bg-[var(--forest)]" style={{ width: "19.8%" }} />
+        </div>
+      </Card>
+
+      <AlertBanner tone="info" title="DPDP Privacy Boundary Enforced">
+        Farmer private cash obligations, debts, and selling floors are excluded from operator views without separate explicit consent.
       </AlertBanner>
 
       <Card className="p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-[var(--ink)]">
-            Authorized Consented Lots
-          </h2>
-          <div className="w-full sm:w-64">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex-1 max-w-sm">
             <FieldInput
-              label=""
-              aria-label="Search authorized lots"
-              placeholder="Search lot ID or variety..."
+              label="Search authorized lots"
+              placeholder="Search lot ID, variety, or grower alias..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
+          <label className="block space-y-1.5 text-xs">
+            <span className="font-medium text-[var(--muted)]">Sort table by</span>
+            <select
+              value={sortBy}
+              onChange={(e) =>
+                setSortBy(e.target.value as "lotId" | "bags" | "expiryDate")
+              }
+              className="min-h-[44px] rounded-[10px] border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--ink)]"
+            >
+              <option value="lotId">Lot Identifier</option>
+              <option value="bags">Bag Quantity</option>
+              <option value="expiryDate">Storage Expiry</option>
+            </select>
+          </label>
         </div>
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs sm:text-sm">
+        <div className="mt-5 overflow-x-auto">
+          <table className="w-full min-w-[640px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[var(--border)] text-[var(--muted)]">
-                <th className="py-2 pr-4 font-medium">Lot ID</th>
-                <th className="py-2 pr-4 font-medium">Grower Alias</th>
-                <th className="py-2 pr-4 font-medium">Variety</th>
-                <th className="py-2 pr-4 font-medium">Bags</th>
-                <th className="py-2 pr-4 font-medium">Tariff</th>
-                <th className="py-2 font-medium">Status</th>
+                <th className="py-2 pr-3 font-medium">Lot ID</th>
+                <th className="py-2 pr-3 font-medium">Grower Alias</th>
+                <th className="py-2 pr-3 font-medium">Variety</th>
+                <th className="py-2 pr-3 font-medium">Bags</th>
+                <th className="py-2 pr-3 font-medium">Tariff Status</th>
+                <th className="py-2 pr-3 font-medium">Expiry</th>
+                <th className="py-2 font-medium">Verification</th>
               </tr>
             </thead>
-            <tbody>
-              {filtered.map((row) => (
-                <tr key={row.lotId} className="border-b border-[var(--border)]">
-                  <td className="py-3 pr-4 font-semibold text-[var(--ink)]">
-                    {row.lotId}
-                  </td>
-                  <td className="py-3 pr-4 text-[var(--muted)]">{row.growerAlias}</td>
-                  <td className="py-3 pr-4">{row.variety}</td>
-                  <td className="py-3 pr-4 font-medium">{row.bags}</td>
-                  <td className="py-3 pr-4 text-xs">{row.tariffStatus}</td>
+            <tbody className="divide-y divide-[var(--border)] tabular-nums">
+              {filtered.map((lot) => (
+                <tr key={lot.lotId}>
+                  <td className="py-3 pr-3 font-semibold text-[var(--ink)]">{lot.lotId}</td>
+                  <td className="py-3 pr-3">{lot.growerAlias}</td>
+                  <td className="py-3 pr-3">{lot.variety}</td>
+                  <td className="py-3 pr-3 font-medium">{lot.bags}</td>
+                  <td className="py-3 pr-3">{lot.tariffStatus}</td>
+                  <td className="py-3 pr-3">{lot.expiryDate}</td>
                   <td className="py-3">
                     <StatusBadge
-                      tone={row.verification === "Verified" ? "success" : "warning"}
-                      label={row.verification}
+                      tone={lot.verification === "Verified" ? "success" : "warning"}
+                      label={lot.verification}
                     />
                   </td>
                 </tr>
@@ -144,10 +175,10 @@ export function OperatorDashboardPanel() {
           </table>
         </div>
 
-        <div className="mt-4 flex items-center gap-2 text-xs text-[var(--muted)]">
+        <p className="mt-4 flex items-center gap-1.5 text-xs text-[var(--muted)]">
           <ShieldCheck className="h-4 w-4 text-[var(--leaf)]" />
-          <span>Tenant-isolated PostgreSQL RLS policies enforce organization boundaries.</span>
-        </div>
+          Tenant-scoped PostgreSQL RLS prevents cross-organization data visibility across cold-storage companies.
+        </p>
       </Card>
     </div>
   );

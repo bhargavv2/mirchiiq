@@ -6,6 +6,7 @@ import { Package, Plus } from "lucide-react";
 import { useApp } from "./AppContext";
 import {
   AlertBanner,
+  BottomSheet,
   Button,
   Card,
   ConfirmDialog,
@@ -39,9 +40,9 @@ const INITIAL_DEMO_LOTS: HarvestLotItem[] = [
     netKgPerBag: 40,
     harvestDate: "2026-12-20",
     stage: "Ready for Sale",
-    soldBags: 0,
+    soldBags: 23,
     pledgedBags: 0,
-    availableBags: 60,
+    availableBags: 37,
     isDemo: true
   },
   {
@@ -71,7 +72,7 @@ export function HarvestPanel() {
   const [lots, setLots] = useState<HarvestLotItem[]>(INITIAL_DEMO_LOTS);
   const [varietyFilter, setVarietyFilter] = useState("all");
   const [stageFilter, setStageFilter] = useState("all");
-  const [showAddForm, setShowAddForm] = useState(false);
+  const [showAddSheet, setShowAddSheet] = useState(false);
 
   const [newVariety, setNewVariety] = useState("Teja");
   const [newBags, setNewBags] = useState(40);
@@ -109,7 +110,7 @@ export function HarvestPanel() {
       },
       ...prev
     ]);
-    setShowAddForm(false);
+    setShowAddSheet(false);
   }
 
   function applyStageTransition() {
@@ -118,12 +119,7 @@ export function HarvestPanel() {
       prev.map((l) => {
         if (l.lotId !== pendingAction.lotId) return l;
         if (pendingAction.targetStage === "Sold") {
-          return {
-            ...l,
-            stage: "Sold",
-            soldBags: l.soldBags + l.availableBags,
-            availableBags: 0
-          };
+          return { ...l, stage: "Sold", soldBags: l.bags, availableBags: 0 };
         }
         return { ...l, stage: pendingAction.targetStage };
       })
@@ -132,111 +128,48 @@ export function HarvestPanel() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <PageHeader
-        title={lang === "te" ? "నా పంట నిల్వ" : "My Harvest"}
+        eyebrow="INVENTORY LEDGER · CONSERVATION GUARD"
+        title={lang === "te" ? "నా పంట లాట్లు (My Harvest)" : "My Harvest"}
         subtitle={
           lang === "te"
-            ? "పంట కోత నుండి ఎండబెట్టడం, నిల్వ మరియు అమ్మకం వరకు బస్తాల లెక్క"
-            : "Track every bag across Harvested, Drying, Ready for Sale, Stored, and Sold."
+            ? "ప్రతి బస్తా నిల్వ, ఆరబెట్టుట, తాకట్టు మరియు అమ్మకం స్థితిని ఒకే చోట నిర్వహించండి."
+            : "Manage bag quantities, drying status, storage, and sales with invariant bag conservation across transitions."
         }
         action={
-          <Button onClick={() => setShowAddForm((v) => !v)}>
+          <Button variant="primary" onClick={() => setShowAddSheet(true)}>
             <Plus className="h-4 w-4" />
             <span>{lang === "te" ? "కొత్త లాట్ జోడించు" : "Add Harvest Lot"}</span>
           </Button>
         }
       />
 
-      <AlertBanner tone="info" title={lang === "te" ? "జీవితచక్ర నియమం" : "Inventory Conservation Rule"}>
-        Free + Stored + Pledged + Sold bags always equals starting bags. Changes require explicit confirmation.
-      </AlertBanner>
-
-      {/* Lifecycle Timeline Strip */}
-      <Card className="p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[var(--muted)]">
-          {LIFECYCLE_STEPS.map((st, idx) => (
-            <div key={st} className="flex items-center gap-2">
-              <span className="rounded-md border border-[var(--border)] bg-[var(--bg-subtle)] px-2.5 py-1 text-[var(--ink)]">
-                {st}
-              </span>
-              {idx < LIFECYCLE_STEPS.length - 1 && <span aria-hidden="true">→</span>}
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      {showAddForm && (
-        <Card className="p-5">
-          <h2 className="text-base font-semibold text-[var(--ink)]">Add New Harvest Lot</h2>
-          <form onSubmit={handleAddLot} className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-4">
-            <label className="block text-sm">
-              <span className="font-medium text-[var(--ink)]">Variety</span>
-              <select
-                value={newVariety}
-                onChange={(e) => setNewVariety(e.target.value)}
-                className="focus-ring mt-1.5 min-h-[44px] w-full rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm"
-              >
-                <option value="Teja">Teja</option>
-                <option value="334">334</option>
-                <option value="341">341</option>
-                <option value="Byadgi">Byadgi</option>
-              </select>
-            </label>
-            <QuantitySelector
-              label="Bags"
-              value={newBags}
-              onChange={setNewBags}
-            />
-            <FieldInput
-              label="Net kg / bag"
-              type="number"
-              min={10}
-              max={100}
-              value={newNetKg}
-              onChange={(e) => setNewNetKg(Number(e.target.value))}
-            />
-            <FieldInput
-              label="Harvest Date"
-              type="date"
-              value={newHarvestDate}
-              onChange={(e) => setNewHarvestDate(e.target.value)}
-            />
-            <div className="flex justify-end gap-2 sm:col-span-4">
-              <Button variant="outline" type="button" onClick={() => setShowAddForm(false)}>
-                Cancel
-              </Button>
-              <Button type="submit">Save Lot</Button>
-            </div>
-          </form>
-        </Card>
-      )}
-
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3">
+      {/* Filter Bar */}
+      <div className="flex flex-wrap items-center gap-3">
         <select
-          aria-label="Filter by variety"
           value={varietyFilter}
           onChange={(e) => setVarietyFilter(e.target.value)}
-          className="focus-ring min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--ink)]"
+          aria-label="Filter by chilli variety"
+          className="min-h-[40px] rounded-[8px] border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--ink)]"
         >
           <option value="all">All Varieties</option>
-          <option value="Teja">Teja</option>
-          <option value="334">334</option>
+          <option value="Teja">Teja (S17)</option>
+          <option value="334">334 (Sannam)</option>
           <option value="341">341</option>
           <option value="Byadgi">Byadgi</option>
         </select>
 
         <select
-          aria-label="Filter by lifecycle stage"
           value={stageFilter}
           onChange={(e) => setStageFilter(e.target.value)}
-          className="focus-ring min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--ink)]"
+          aria-label="Filter by lifecycle stage"
+          className="min-h-[40px] rounded-[8px] border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--ink)]"
         >
           <option value="all">All Stages</option>
-          {LIFECYCLE_STEPS.map((s) => (
-            <option key={s} value={s}>
-              {s}
+          {LIFECYCLE_STEPS.map((st) => (
+            <option key={st} value={st}>
+              {st}
             </option>
           ))}
         </select>
@@ -246,10 +179,10 @@ export function HarvestPanel() {
         <EmptyState
           icon={<Package className="h-5 w-5" />}
           title="No harvest lots match your filter"
-          description="Clear filters or add a new harvest lot to start tracking weight, drying, and sales."
+          description="Clear the filters or add a new chilli harvest lot to begin planning."
           action={
             <Button
-              variant="outline"
+              variant="secondary"
               onClick={() => {
                 setVarietyFilter("all");
                 setStageFilter("all");
@@ -260,87 +193,178 @@ export function HarvestPanel() {
           }
         />
       ) : (
-        <div className="space-y-3">
-          {filteredLots.map((lot) => (
-            <Card key={lot.lotId} className="p-4 sm:p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-base font-semibold text-[var(--ink)]">
-                      {lot.lotId} · {lot.variety}
-                    </h3>
-                    <StatusBadge
-                      tone={lot.stage === "Sold" ? "neutral" : "success"}
-                      label={lot.stage}
-                    />
-                    {lot.isDemo && <StatusBadge tone="warning" label="Demo Fixture" />}
+        <div className="space-y-4">
+          {filteredLots.map((lot) => {
+            const stageIdx = LIFECYCLE_STEPS.indexOf(lot.stage);
+            const totalWeightQtl = ((lot.bags * lot.netKgPerBag) / 100).toFixed(1);
+            const soldPct = (lot.soldBags / Math.max(1, lot.bags)) * 100;
+            const pledgedPct = (lot.pledgedBags / Math.max(1, lot.bags)) * 100;
+            const availPct = Math.max(0, 100 - soldPct - pledgedPct);
+
+            return (
+              <Card key={lot.lotId} className="p-5 sm:p-6">
+                <div className="flex flex-col justify-between gap-4 border-b border-[var(--border)] pb-4 sm:flex-row sm:items-center">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-serif-display text-2xl text-[var(--ink)]">
+                        {lot.lotId} · {lot.variety}
+                      </h2>
+                      <StatusBadge
+                        tone={lot.stage === "Sold" ? "success" : "info"}
+                        label={lot.stage}
+                      />
+                      {lot.isDemo && <StatusBadge tone="neutral" label="Demo Benchmark" />}
+                    </div>
+                    <p className="mt-1 text-xs tabular-nums text-[var(--muted)]">
+                      Harvested {lot.harvestDate} · {lot.bags} total bags ({lot.netKgPerBag} kg/bag · {totalWeightQtl} qtl)
+                    </p>
                   </div>
-                  <p className="mt-1 text-xs text-[var(--muted)]">
-                    Harvested {lot.harvestDate} · {lot.bags} bags ·{" "}
-                    {(lot.bags * lot.netKgPerBag).toLocaleString("en-IN")} kg net
-                  </p>
+
+                  <div className="flex flex-wrap gap-2">
+                    <Link href="/sell-or-store">
+                      <Button variant="secondary" size="sm">
+                        Plan Sell / Store
+                      </Button>
+                    </Link>
+                    {lot.stage !== "Sold" && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          setPendingAction({
+                            lotId: lot.lotId,
+                            targetStage:
+                              LIFECYCLE_STEPS[
+                                Math.min(LIFECYCLE_STEPS.length - 1, stageIdx + 1)
+                              ]
+                          })
+                        }
+                      >
+                        Advance to{" "}
+                        {
+                          LIFECYCLE_STEPS[
+                            Math.min(LIFECYCLE_STEPS.length - 1, stageIdx + 1)
+                          ]
+                        }{" "}
+                        →
+                      </Button>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
-                  {lot.availableBags > 0 && lot.stage !== "Stored" && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        setPendingAction({ lotId: lot.lotId, targetStage: "Stored" })
-                      }
-                    >
-                      Move to Storage
-                    </Button>
-                  )}
-                  {lot.availableBags > 0 && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() =>
-                        setPendingAction({ lotId: lot.lotId, targetStage: "Sold" })
-                      }
-                    >
-                      Mark Sold
-                    </Button>
-                  )}
-                  <Link
-                    href="/sell-or-store"
-                    className="focus-ring inline-flex min-h-[38px] items-center rounded-lg bg-[var(--forest)] px-3 text-xs font-medium text-white hover:bg-[var(--forest-hover)]"
-                  >
-                    Sell or Store →
-                  </Link>
-                </div>
-              </div>
+                {/* Conservation Breakdown Bar */}
+                <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-center">
+                  <div className="lg:col-span-6">
+                    <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
+                      <div className="bg-[var(--mirchi)]" style={{ width: `${soldPct}%` }} />
+                      <div className="bg-[var(--warning)]" style={{ width: `${pledgedPct}%` }} />
+                      <div className="bg-[var(--leaf)]" style={{ width: `${availPct}%` }} />
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-4 text-xs tabular-nums text-[var(--muted)]">
+                      <span>
+                        Available: <strong className="text-[var(--leaf)]">{lot.availableBags} bags</strong>
+                      </span>
+                      <span>
+                        Sold: <strong className="text-[var(--mirchi)]">{lot.soldBags} bags</strong>
+                      </span>
+                      <span>
+                        Pledged: <strong className="text-[var(--warning)]">{lot.pledgedBags} bags</strong>
+                      </span>
+                    </div>
+                  </div>
 
-              <div className="mt-4 grid grid-cols-3 gap-2 border-t border-[var(--border)] pt-3 text-xs">
-                <div>
-                  <span className="text-[var(--muted)]">Available: </span>
-                  <strong className="text-[var(--ink)]">{lot.availableBags} bags</strong>
+                  {/* Horizontal Lifecycle Rail */}
+                  <div className="flex flex-wrap items-center gap-1.5 lg:col-span-6 lg:justify-end">
+                    {LIFECYCLE_STEPS.map((st, idx) => (
+                      <span
+                        key={st}
+                        className={`rounded-md px-2 py-1 text-[11px] font-medium ${
+                          idx < stageIdx
+                            ? "bg-[var(--success-soft)] text-[var(--leaf)]"
+                            : idx === stageIdx
+                              ? "bg-[var(--forest)] text-[#FAF8F3]"
+                              : "bg-[var(--bg-subtle)] text-[var(--muted)]"
+                        }`}
+                      >
+                        {st}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-                <div>
-                  <span className="text-[var(--muted)]">Pledged: </span>
-                  <strong className="text-[var(--ink)]">{lot.pledgedBags} bags</strong>
-                </div>
-                <div>
-                  <span className="text-[var(--muted)]">Sold: </span>
-                  <strong className="text-[var(--ink)]">{lot.soldBags} bags</strong>
-                </div>
-              </div>
-            </Card>
-          ))}
+              </Card>
+            );
+          })}
         </div>
       )}
+
+      <AlertBanner tone="info">
+        Conservation Invariant: <strong>Available + Sold + Pledged = Starting Bags</strong>. Double-selling or over-pledging is blocked atomically in PostgreSQL transactions.
+      </AlertBanner>
+
+      <BottomSheet
+        open={showAddSheet}
+        title="Add New Chilli Harvest Lot"
+        subtitle="Creates a local lot entry for decision planning"
+        onClose={() => setShowAddSheet(false)}
+      >
+        <form onSubmit={handleAddLot} className="space-y-4">
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-[var(--ink)]">Chilli Variety</span>
+            <select
+              value={newVariety}
+              onChange={(e) => setNewVariety(e.target.value)}
+              className="min-h-[44px] w-full rounded-[10px] border border-[var(--border)] bg-[var(--bg-surface)] px-3 text-sm"
+            >
+              <option value="Teja">Teja (S17)</option>
+              <option value="334">334 (Sannam)</option>
+              <option value="341">341</option>
+              <option value="Byadgi">Byadgi</option>
+            </select>
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <QuantitySelector
+              label="Total bags"
+              value={newBags}
+              onChange={setNewBags}
+              min={1}
+              max={2000}
+            />
+            <QuantitySelector
+              label="Net kg / bag"
+              value={newNetKg}
+              onChange={setNewNetKg}
+              min={15}
+              max={80}
+              unitLabel="kg"
+            />
+          </div>
+          <FieldInput
+            label="Harvest Date"
+            type="date"
+            value={newHarvestDate}
+            onChange={(e) => setNewHarvestDate(e.target.value)}
+            required
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setShowAddSheet(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary">
+              Add Lot
+            </Button>
+          </div>
+        </form>
+      </BottomSheet>
 
       <ConfirmDialog
         open={Boolean(pendingAction)}
         title="Confirm Inventory Transition"
         description={
           pendingAction
-            ? `Update ${pendingAction.lotId} to "${pendingAction.targetStage}"? In production, inventory events lock the row revision and write an append-only ledger entry.`
+            ? `Move ${pendingAction.lotId} to stage "${pendingAction.targetStage}"? Bag conservation totals remain audited.`
             : ""
         }
-        confirmLabel="Confirm Update"
+        confirmLabel="Confirm Transition"
         cancelLabel="Cancel"
         onConfirm={applyStageTransition}
         onCancel={() => setPendingAction(null)}

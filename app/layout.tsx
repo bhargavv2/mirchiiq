@@ -1,7 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Noto_Sans_Telugu } from "next/font/google";
+import { Instrument_Serif, Inter, Noto_Sans_Telugu } from "next/font/google";
 import { AppProvider } from "@/components/AppContext";
 import "./globals.css";
+
+const instrumentSerif = Instrument_Serif({
+  subsets: ["latin"],
+  weight: ["400"],
+  style: ["normal", "italic"],
+  variable: "--font-serif",
+  display: "swap"
+});
 
 const inter = Inter({
   subsets: ["latin"],
@@ -19,14 +27,18 @@ const notoTelugu = Noto_Sans_Telugu({
 export const metadata: Metadata = {
   title: "MirchiIQ — Every Bag Matters",
   description:
-    "Agricultural decision intelligence for Guntur chilli growers, cold-storage operators, and FPOs. Telugu-first sell-vs-store arithmetic, drying monitor, and digital lot passports.",
+    "Post-harvest decision intelligence for Guntur chilli farmers, cold-storage operators, and FPOs. Telugu-first sell-vs-store arithmetic, drying monitor, and digital lot passports.",
   manifest: "/manifest.json"
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#164A38"
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FAF8F3" },
+    { media: "(prefers-color-scheme: dark)", color: "#101512" }
+  ]
 };
 
 export default function RootLayout({
@@ -35,8 +47,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="te" className={`${inter.variable} ${notoTelugu.variable}`}>
-      <body className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink)]">
+    <html
+      lang="te"
+      className={`${instrumentSerif.variable} ${inter.variable} ${notoTelugu.variable}`}
+    >
+      <body className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink)] antialiased">
         <AppProvider>{children}</AppProvider>
       </body>
     </html>
