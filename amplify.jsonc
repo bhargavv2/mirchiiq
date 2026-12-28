@@ -1,0 +1,13 @@
+{
+  "name": "mirchiiq",
+  "deploy": {
+    "install": "npm ci",
+    "build": "node scripts/amplify-build.mjs",
+    "output_directory": ".amplify"
+  },
+  "backend": {},
+  "env": {
+    "production": {},
+    "preview": {}
+  }
+}
