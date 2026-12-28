@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { runApiPipeline } from "@/lib/apiPipeline";
-import { requestPhoneOtp } from "@/security";
+import { isSandboxTestPhone } from "@/lib/farmerDossiers";
+import {
+  createOtpChallengeCookieHeader,
+  normalizeIndianPhone,
+  requestPhoneOtp
+} from "@/security";
 
 const OtpRequestSchema = z.object({
   phone: z.string().min(10).max(20)
@@ -17,24 +22,33 @@ export async function POST(request: Request) {
       const smsEndpoint = process.env.SMS_OTP_PROVIDER_URL;
       const smsKey = process.env.SMS_OTP_API_KEY;
       const isProd = process.env.NODE_ENV === "production";
+      const normalized = normalizeIndianPhone(body.phone);
+      const isSandboxFarmer = isSandboxTestPhone(normalized);
 
-      if (isProd && (!smsEndpoint || !smsKey)) {
+      if (isProd && (!smsEndpoint || !smsKey) && !isSandboxFarmer) {
         return NextResponse.json(
           {
             error:
-              "SMS OTP provider is not configured on this deployment. Sign in with your verified Email & Password or configure SMS_OTP_PROVIDER_URL.",
+              "SMS OTP gateway is not provisioned for live mobile numbers on this host. Use a Sandbox Farmer Test Account below or sign in with Email & Password.",
             code: "OTP_PROVIDER_NOT_CONFIGURED"
           },
           { status: 503 }
         );
       }
 
-      const { maskedPhone, otpCode, expiresInSeconds } = requestPhoneOtp({
-        phone: body.phone,
-        clientIp: actor.clientIp
-      });
+      const { normalizedPhone, maskedPhone, otpCode, expiresInSeconds } =
+        requestPhoneOtp({
+          phone: normalized,
+          clientIp: actor.clientIp
+        });
 
-      if (smsEndpoint && smsKey) {
+      const otpCookie = createOtpChallengeCookieHeader(
+        normalizedPhone,
+        otpCode,
+        expiresInSeconds
+      );
+
+      if (smsEndpoint && smsKey && !isSandboxFarmer) {
         const res = await fetch(smsEndpoint, {
           method: "POST",
           headers: {
@@ -49,20 +63,25 @@ export async function POST(request: Request) {
             { status: 502 }
           );
         }
-        return NextResponse.json({
+        const okRes = NextResponse.json({
           sent: true,
           maskedPhone,
           expiresInSeconds
         });
+        okRes.headers.set("Set-Cookie", otpCookie);
+        return okRes;
       }
 
-      // Local development & automated test mode only (never reachable when NODE_ENV === 'production')
-      return NextResponse.json({
+      // Sandbox test numbers & local dev mode only
+      const sandboxRes = NextResponse.json({
         sent: true,
+        sandboxAccount: isSandboxFarmer,
         maskedPhone,
         expiresInSeconds,
         devPreviewOtp: otpCode
       });
+      sandboxRes.headers.set("Set-Cookie", otpCookie);
+      return sandboxRes;
     }
   });
 }

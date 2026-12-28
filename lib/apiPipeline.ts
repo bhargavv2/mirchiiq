@@ -1,3 +1,4 @@
+import { ensureProductionSecretsLoaded } from "./runtimeSecrets";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
@@ -46,6 +47,7 @@ export function getClientIp(request: Request): string {
 export async function resolveActorContext(
   request: Request
 ): Promise<ResolvedActorContext> {
+  await ensureProductionSecretsLoaded();
   const clientIp = getClientIp(request);
 
   // 1. Check signed HttpOnly cookie

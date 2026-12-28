@@ -133,11 +133,22 @@ export function DashboardView() {
             <span aria-hidden="true">·</span>
             <span>
               {session.authenticated
-                ? `Signed in (${session.userId})`
+                ? `${lang === "te" ? (session.displayNameTe ?? session.userId) : (session.displayNameEn ?? session.userId)} · ${session.role.replace(/_/g, " ")}`
                 : lang === "te"
                   ? "డెమో ప్రదర్శన మోడ్ (Demo Lot #01)"
                   : "Illustrative workspace (Demo Lot #01)"}
             </span>
+            {session.defaultPassportToken && (
+              <>
+                <span aria-hidden="true">·</span>
+                <Link
+                  href={`/p/${session.defaultPassportToken}`}
+                  className="font-semibold text-[var(--forest)] hover:underline"
+                >
+                  Passport {session.defaultPassportToken} →
+                </Link>
+              </>
+            )}
           </p>
         </div>
 
@@ -151,6 +162,12 @@ export function DashboardView() {
             <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
             <span>{syncing ? "Syncing..." : "Sync Live Data"}</span>
           </Button>
+          <Link href="/scan">
+            <Button variant="secondary" size="sm">
+              <QrCode className="h-3.5 w-3.5 text-[var(--mirchi)]" />
+              <span>{lang === "te" ? "QR స్కాన్" : "Scan Farmer QR"}</span>
+            </Button>
+          </Link>
           <Link href="/harvest">
             <Button variant="primary" size="md">
               <Plus className="h-4 w-4" />

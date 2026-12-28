@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BarChart3, Globe2, Info, RefreshCw, Sprout } from "lucide-react";
+import { BarChart3, Globe2, Info, RefreshCw, ShieldCheck, Sprout } from "lucide-react";
+import { GUNTUR_MANDI_DEDUCTIONS, GUNTUR_VARIETY_BENCHMARKS } from "@/lib/gunturResearchData";
 import {
   ANGRAU_2023_2024_SERIES,
   ChilliVarietySpec,
@@ -463,26 +464,69 @@ export function MarketEvidencePanel() {
               </div>
 
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {data.varietiesCatalog.map((item) => (
-                  <div
-                    key={item.varietyId}
-                    className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-canvas)] p-3.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-[var(--ink)]">
-                        {item.canonicalName}{" "}
-                        <span className="text-xs font-normal text-[var(--mirchi)]">
-                          ({item.marketAlias})
+                {data.varietiesCatalog.map((item) => {
+                  const bench = GUNTUR_VARIETY_BENCHMARKS.find(
+                    (b) => b.varietyId === item.varietyId
+                  );
+                  return (
+                    <div
+                      key={item.varietyId}
+                      className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-canvas)] p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-[var(--ink)]">
+                          {item.canonicalName}{" "}
+                          <span className="text-xs font-normal text-[var(--mirchi)]">
+                            ({item.marketAlias})
+                          </span>
                         </span>
-                      </span>
-                      <span className="text-xs text-[var(--muted)]">{item.teluguName}</span>
+                        <span className="text-xs text-[var(--muted)]">{item.teluguName}</span>
+                      </div>
+                      {bench && (
+                        <div className="mt-2 flex flex-wrap gap-2 text-[11px] tabular-nums">
+                          <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 font-medium text-[var(--mirchi)]">
+                            {bench.shuMin.toLocaleString("en-IN")}–{bench.shuMax.toLocaleString("en-IN")} SHU
+                          </span>
+                          <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 font-medium text-[var(--forest)]">
+                            {bench.astaMin}–{bench.astaMax} ASTA
+                          </span>
+                          <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 text-[var(--muted)]">
+                            Max {bench.tradeMoistureMaxPct}% Moist.
+                          </span>
+                        </div>
+                      )}
+                      <p className="mt-1.5 text-xs text-[var(--muted)]">{item.typicalUse}</p>
+                      <p className="mt-1 text-[10px] text-[var(--muted)]">
+                        Source: {item.source}
+                      </p>
                     </div>
-                    <p className="mt-1.5 text-xs text-[var(--muted)]">{item.typicalUse}</p>
-                    <p className="mt-1 text-[10px] text-[var(--muted)]">
-                      Source: {item.source}
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
+              </div>
+
+              <div className="mt-6 border-t border-[var(--border)] pt-4">
+                <h3 className="mb-2.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.1em] text-[var(--muted)]">
+                  <ShieldCheck className="h-3.5 w-3.5 text-[var(--forest)]" />
+                  <span>Guntur Yard (AMC) Expected Mandi Deductions</span>
+                </h3>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {GUNTUR_MANDI_DEDUCTIONS.map((fee) => (
+                    <div
+                      key={fee.id}
+                      className="rounded-[8px] border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2.5 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[var(--ink)]">
+                          {lang === "te" ? fee.feeNameTe : fee.feeNameEn}
+                        </span>
+                        <span className="font-semibold tabular-nums text-[var(--mirchi)]">
+                          {fee.typicalRange}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-[var(--muted)]">{fee.notesEn}</p>
+                    </div>
+                  ))}
+                </div>
               </div>
             </Card>
           )}

@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { issueCsrfHeaderForSession, runApiPipeline } from "@/lib/apiPipeline";
-import { createSessionCookieHeader, verifyPhoneOtp } from "@/security";
+import {
+  createSessionCookieHeader,
+  issueSessionForSandboxOrOtpUser
+} from "@/security";
 
 const OtpVerifySchema = z.object({
   phone: z.string().min(10).max(20),
@@ -16,11 +19,12 @@ export async function POST(request: Request) {
     rateLimitEndpoint: "otp",
     schema: OtpVerifySchema,
     handler: ({ actor, body }) => {
-      const { session, isNewUser } = verifyPhoneOtp({
+      const { session, isNewUser } = issueSessionForSandboxOrOtpUser({
         phone: body.phone,
         otp: body.otp,
         clientIp: actor.clientIp,
-        deviceLabel: body.deviceLabel
+        deviceLabel: body.deviceLabel,
+        cookieHeader: request.headers.get("cookie")
       });
 
       const csrfToken = issueCsrfHeaderForSession(session);
@@ -29,9 +33,10 @@ export async function POST(request: Request) {
         isNewUser,
         userId: session.userId,
         role: session.role,
+        organizationId: session.organizationId,
         csrfToken
       });
-      res.headers.set("Set-Cookie", createSessionCookieHeader(session.sessionId));
+      res.headers.set("Set-Cookie", createSessionCookieHeader(session.sessionId, session));
       return res;
     }
   });

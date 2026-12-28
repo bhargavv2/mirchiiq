@@ -16,6 +16,11 @@ export type ThemeMode = "light" | "dark";
 export interface SessionInfo {
   authenticated: boolean;
   userId: string | null;
+  displayNameEn: string | null;
+  displayNameTe: string | null;
+  regionLabel: string | null;
+  defaultPassportToken: string | null;
+  primaryLotId: string | null;
   role: UserRole;
   organizationId: string | null;
   csrfToken: string | null;
@@ -37,6 +42,11 @@ interface AppContextValue {
 const DEFAULT_SESSION: SessionInfo = {
   authenticated: false,
   userId: null,
+  displayNameEn: null,
+  displayNameTe: null,
+  regionLabel: null,
+  defaultPassportToken: null,
+  primaryLotId: null,
   role: "public_buyer",
   organizationId: null,
   csrfToken: null
@@ -112,6 +122,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setSession({
           authenticated: true,
           userId: data.userId ?? null,
+          displayNameEn: data.displayNameEn ?? data.userId ?? null,
+          displayNameTe: data.displayNameTe ?? data.userId ?? null,
+          regionLabel: data.regionLabel ?? null,
+          defaultPassportToken: data.defaultPassportToken ?? null,
+          primaryLotId: data.primaryLotId ?? null,
           role: data.role ?? "farmer",
           organizationId: data.organizationId ?? null,
           csrfToken: data.csrfToken ?? null

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { runApiPipeline } from "@/lib/apiPipeline";
 import { getPersistenceMode, mirchiStore } from "@/lib/dataStore";
+import { findSandboxTestAccount } from "@/lib/farmerDossiers";
 import {
   authorizePassportPublication,
   sanitizePublicPassport,
@@ -24,7 +25,11 @@ export async function POST(request: Request) {
     schema: CreatePassportSchema,
     handler: async ({ actor, body }) => {
       const actorId = actor.actorId!;
-      if (getPersistenceMode() === "postgresql_rls") {
+      const isSandboxProfile = Boolean(findSandboxTestAccount(actorId));
+      const isSandboxLot =
+        body.lotId === "demo-lot-60-teja" || body.lotId.startsWith("LOT-");
+
+      if (getPersistenceMode() === "postgresql_rls" && !(isSandboxProfile && isSandboxLot)) {
         const allowed = await mirchiStore.canActorAccessLotAsync(
           body.lotId,
           actorId,
@@ -33,7 +38,7 @@ export async function POST(request: Request) {
         if (!allowed) {
           throw new SecurityError("FORBIDDEN", 403, "Lot not found or forbidden.");
         }
-      } else {
+      } else if (!(isSandboxProfile && isSandboxLot)) {
         const lot = mirchiStore.getLot(body.lotId);
         if (!lot) {
           throw new SecurityError("FORBIDDEN", 403, "Lot not found or forbidden.");
@@ -50,13 +55,29 @@ export async function POST(request: Request) {
       }
 
       const sanitized = sanitizePublicPassport(body.publicFields);
+
+      // Sandbox test users in production issue in-process revocable tokens without writing synthetic lots into real farmer PG rows
       const { rawToken, passportId, expiresAtUtc } =
-        await mirchiStore.createPassportAsync({
-          lotId: body.lotId,
-          ownerUserId: actorId,
-          publicFields: sanitized,
-          expiresInHours: body.expiresInHours ?? 168
-        });
+        isSandboxProfile && isSandboxLot
+          ? (() => {
+              const created = mirchiStore.createPassport({
+                lotId: body.lotId,
+                ownerUserId: actorId,
+                publicFields: sanitized,
+                expiresInHours: body.expiresInHours ?? 168
+              });
+              return {
+                rawToken: created.rawToken,
+                passportId: created.record.passportId,
+                expiresAtUtc: created.record.expiresAtUtc
+              };
+            })()
+          : await mirchiStore.createPassportAsync({
+              lotId: body.lotId,
+              ownerUserId: actorId,
+              publicFields: sanitized,
+              expiresInHours: body.expiresInHours ?? 168
+            });
 
       writeAuditEvent({
         actorId,

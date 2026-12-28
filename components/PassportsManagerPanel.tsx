@@ -111,7 +111,31 @@ export function PassportsManagerPanel() {
             ? "కొనుగోలుదారులకు అనుమతితో చూపించే డిజిటల్ వివరాలు — అప్పులు & ఫోన్ నంబర్లు పూర్తిగా దాచబడతాయి"
             : "Issue clean, revocable buyer traceability documents. Private farmer debts, loans, and phone numbers are strictly excluded."
         }
+        action={
+          <Link
+            href="/scan"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[8px] border border-[var(--border)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--bg-subtle)]"
+          >
+            <QrCode className="h-3.5 w-3.5 text-[var(--mirchi)]" />
+            <span>{lang === "te" ? "రైతు QR స్కానర్ తెరువు" : "Open Farmer QR Scanner"}</span>
+          </Link>
+        }
       />
+
+      {session.defaultPassportToken && (
+        <AlertBanner tone="success" title="Signed-in Test Farmer Passport Active">
+          Your active test profile already has historical passport{" "}
+          <code className="font-semibold">{session.defaultPassportToken}</code>.{" "}
+          <Link href={`/p/${session.defaultPassportToken}`} className="font-semibold underline">
+            View Full Traceability Document
+          </Link>{" "}
+          or{" "}
+          <Link href="/scan" className="font-semibold underline">
+            Scan in QR Console
+          </Link>
+          .
+        </AlertBanner>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <Card className="p-5 sm:p-6 lg:col-span-6">

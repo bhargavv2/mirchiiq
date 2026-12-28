@@ -18,6 +18,7 @@ import {
   PanelLeftOpen,
   QrCode,
   Scale,
+  ScanLine,
   Settings,
   Shield,
   ShieldCheck,
@@ -82,6 +83,12 @@ const PRIMARY_NAV: NavItem[] = [
 ];
 
 const SECONDARY_NAV: Omit<NavItem, "mobileEn" | "mobileTe">[] = [
+  {
+    href: "/scan",
+    labelEn: "Scan Farmer QR",
+    labelTe: "రైతు QR స్కాన్",
+    icon: ScanLine
+  },
   {
     href: "/passports",
     labelEn: "Lot Passports",
@@ -288,7 +295,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {!collapsed && (
                 <div className="min-w-0">
                   <p className="truncate text-xs font-semibold text-[var(--ink)]">
-                    {session.userId}
+                    {lang === "te"
+                      ? (session.displayNameTe ?? session.userId)
+                      : (session.displayNameEn ?? session.userId)}
                   </p>
                   <p className="truncate text-[11px] capitalize text-[var(--muted)]">
                     {session.role.replace(/_/g, " ")}
