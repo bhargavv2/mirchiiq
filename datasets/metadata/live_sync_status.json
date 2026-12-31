@@ -1,42 +1,42 @@
 {
-  "syncedAtUtc": "2026-12-30T23:13:13.806Z",
+  "syncedAtUtc": "2026-12-31T04:48:42.692Z",
   "weatherHubsUpdated": 4,
   "weatherSnapshots": [
     {
       "locationId": "LOC-GNT-01",
       "name": "Guntur Mirchi Yard (AMC)",
-      "temperatureC": 23.7,
-      "relativeHumidityPct": 98,
-      "windSpeedKmh": 3.5,
+      "temperatureC": 28.6,
+      "relativeHumidityPct": 62,
+      "windSpeedKmh": 6.9,
       "precipitationMm": 0,
-      "observedUtc": "2026-12-30T23:00"
+      "observedUtc": "2026-12-31T04:45"
     },
     {
       "locationId": "LOC-KHM-01",
       "name": "Khammam Chilli Yard",
-      "temperatureC": 22.3,
-      "relativeHumidityPct": 97,
-      "windSpeedKmh": 4.9,
+      "temperatureC": 27.3,
+      "relativeHumidityPct": 68,
+      "windSpeedKmh": 2.7,
       "precipitationMm": 0,
-      "observedUtc": "2026-12-30T23:00"
+      "observedUtc": "2026-12-31T04:45"
     },
     {
       "locationId": "LOC-WGL-01",
       "name": "Warangal Enumamula Market",
-      "temperatureC": 21.5,
-      "relativeHumidityPct": 81,
-      "windSpeedKmh": 5.3,
+      "temperatureC": 26.9,
+      "relativeHumidityPct": 65,
+      "windSpeedKmh": 3.3,
       "precipitationMm": 0,
-      "observedUtc": "2026-12-30T23:00"
+      "observedUtc": "2026-12-31T04:45"
     },
     {
       "locationId": "LOC-BYD-01",
       "name": "Byadgi Chilli Market",
-      "temperatureC": 22.6,
-      "relativeHumidityPct": 71,
-      "windSpeedKmh": 13.9,
+      "temperatureC": 27.2,
+      "relativeHumidityPct": 58,
+      "windSpeedKmh": 15.3,
       "precipitationMm": 0,
-      "observedUtc": "2026-12-30T23:00"
+      "observedUtc": "2026-12-31T04:45"
     }
   ],
   "fxUsdInr": {
